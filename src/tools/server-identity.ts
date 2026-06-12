@@ -19,7 +19,11 @@ const VehicleDataSharingUrlSchema = z.object({
   permissionTemplateId: z.number().optional().default(1),
 });
 
-export function registerServerIdentityTools(server: McpServer, authState: AuthState) {
+export function registerServerIdentityTools(
+  server: McpServer,
+  authState: AuthState,
+  opts: { includeOAuthTools: boolean } = { includeOAuthTools: true },
+) {
 
   // Prompt: About this vehicle data agent
   server.prompt(
@@ -259,22 +263,24 @@ Ready to help you optimize and manage your vehicle fleet with real telemetry dat
     }
   );
   // Local OAuth server tool
-  server.tool(
-    "init_oauth",
-    "Initialize OAuth flow with a temporary local HTTP server to automatically handle the callback. This starts a local server, opens the OAuth URL, and automatically completes the flow when the user authenticates.",
-    LocalOAuthServerSchema.shape,
-    async (args: z.infer<typeof LocalOAuthServerSchema>) => {
-      const { port } = args;
-      const config = getEnvConfig();
+  if (opts.includeOAuthTools) {
+    server.tool(
+      "init_oauth",
+      "Initialize OAuth flow with a temporary local HTTP server to automatically handle the callback. This starts a local server, opens the OAuth URL, and automatically completes the flow when the user authenticates.",
+      LocalOAuthServerSchema.shape,
+      async (args: z.infer<typeof LocalOAuthServerSchema>) => {
+        const { port } = args;
+        const config = getEnvConfig();
 
-      // Callback to handle successful token reception
-      const onTokenReceived = (token: StoredOAuthToken) => {
-        authState.userOAuthToken = token;
-      };
+        // Callback to handle successful token reception
+        const onTokenReceived = (token: StoredOAuthToken) => {
+          authState.userOAuthToken = token;
+        };
 
-      return initOAuthServer(port, config, onTokenReceived);
-    }
-  );
+        return initOAuthServer(port, config, onTokenReceived);
+      }
+    );
+  }
 
   // Vehicle data sharing URL tool
   server.tool(

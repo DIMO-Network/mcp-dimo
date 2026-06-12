@@ -5,6 +5,7 @@ import { introspectEndpoint } from "../helpers/introspection.js";
 import type { AuthState } from '../shared/types.js';
 import { IDENTITY_URL, TELEMETRY_URL } from '../shared/types.js';
 import { validateVehicleOperation, getVehicleJwtWithValidation } from '../shared/command-helpers.js';
+import { assertVehicleAccess } from '../shared/consumer-guard.js';
 
 // Schemas
 const IdentityQuerySchema = z.object({
@@ -119,6 +120,7 @@ export function registerVehicleDataTools(server: McpServer, authState: AuthState
     "Query the DIMO Telemetry GraphQL API for real-time or historical vehicle data. **CRITICAL REQUIREMENTS: 1) You MUST call telemetry_introspect first to understand the schema structure, 2) The tokenId parameter is automatically included in GraphQL variables.** This tool fetches telemetry data (status, location, movement, VIN, attestations) for a specific vehicle. Requires vehicle to be shared with the developer license.",
     TelemetryQuerySchema.shape,
     async (args: z.infer<typeof TelemetryQuerySchema>) => {
+      await assertVehicleAccess(authState, args.tokenId);
       // Validate vehicle operation (auth + ownership)
       const validationError = await validateVehicleOperation(authState, args.tokenId);
       if (validationError) {
@@ -226,8 +228,10 @@ export function registerVehicleDataTools(server: McpServer, authState: AuthState
         };
       }
 
+      await Promise.all(args.tokenIds.map((id: number) => assertVehicleAccess(authState, id)));
+
       // Validate all vehicles upfront
-      const validationPromises = args.tokenIds.map(tokenId => 
+      const validationPromises = args.tokenIds.map(tokenId =>
         validateVehicleOperation(authState, tokenId)
       );
       const validationResults = await Promise.all(validationPromises);
@@ -406,6 +410,7 @@ export function registerVehicleDataTools(server: McpServer, authState: AuthState
     "Get a comprehensive data summary for a vehicle including signal counts, availability, and time ranges. This provides an overview of what telemetry data is available for a specific vehicle token ID. **Prerequisites:** Vehicle JWT required for access.",
     DataSummarySchema.shape,
     async (args: z.infer<typeof DataSummarySchema>) => {
+      await assertVehicleAccess(authState, args.tokenId);
       // Validate vehicle access
       const validationResult = await validateVehicleOperation(authState, args.tokenId);
       if (validationResult) {
@@ -488,6 +493,8 @@ export function registerVehicleDataTools(server: McpServer, authState: AuthState
     "Get comprehensive data summaries for multiple vehicles including signal counts, availability, and time ranges. This provides an overview of what telemetry data is available for multiple vehicle token IDs in a single request. **Prerequisites:** Vehicle JWTs required for access to each vehicle.",
     BatchDataSummarySchema.shape,
     async (args: z.infer<typeof BatchDataSummarySchema>) => {
+      await Promise.all(args.tokenIds.map((id: number) => assertVehicleAccess(authState, id)));
+
       // Check for validation errors in parallel
       const validationPromises = args.tokenIds.map(tokenId =>
         validateVehicleOperation(authState, tokenId)
