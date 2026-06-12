@@ -25,16 +25,24 @@ describe("assertVehicleAccess", () => {
 
   it("rejects another user's vehicle", async () => {
     const fetchImpl = identityFetchStub({ 42: "0xaaa" });
-    expect(
+    await expect(
       assertVehicleAccess({ userAddress: "0xbbb" } as never, 42, fetchImpl),
     ).rejects.toThrow(/not accessible/);
   });
 
   it("rejects unknown vehicles", async () => {
     const fetchImpl = identityFetchStub({});
-    expect(
+    await expect(
       assertVehicleAccess({ userAddress: "0xaaa" } as never, 999, fetchImpl),
     ).rejects.toThrow();
+  });
+
+  it("rejects when consumer mode has no authenticated user", async () => {
+    await expect(
+      assertVehicleAccess({ consumerMode: true } as never, 42, async () => {
+        throw new Error("must not fetch");
+      }),
+    ).rejects.toThrow(/not accessible/);
   });
 
   it("is case-insensitive on addresses", async () => {

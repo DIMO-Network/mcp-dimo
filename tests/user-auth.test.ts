@@ -36,12 +36,12 @@ describe("verifyUserJWT", () => {
 
   it("rejects an expired token", async () => {
     const token = await signToken({ ethereum_address: "0xAbC123" }, "-1m");
-    expect(verifyUserJWT(token, jwksUrl)).rejects.toThrow();
+    await expect(verifyUserJWT(token, jwksUrl)).rejects.toThrow();
   });
 
   it("rejects a token without ethereum_address", async () => {
     const token = await signToken({ sub: "CioweA" });
-    expect(verifyUserJWT(token, jwksUrl)).rejects.toThrow(/ethereum_address/);
+    await expect(verifyUserJWT(token, jwksUrl)).rejects.toThrow(/ethereum_address/);
   });
 
   it("rejects a token signed by an unknown key", async () => {
@@ -50,7 +50,7 @@ describe("verifyUserJWT", () => {
       .setProtectedHeader({ alg: "RS256", kid: "rogue" })
       .setExpirationTime("10m")
       .sign(rogue.privateKey);
-    expect(verifyUserJWT(token, jwksUrl)).rejects.toThrow();
+    await expect(verifyUserJWT(token, jwksUrl)).rejects.toThrow();
   });
 
   it("rejects a token from a different issuer when issuer is pinned", async () => {
@@ -60,7 +60,7 @@ describe("verifyUserJWT", () => {
       .setIssuedAt()
       .setExpirationTime("10m")
       .sign(privateKey);
-    expect(verifyUserJWT(token, jwksUrl, "https://auth.dev.dimo.zone")).rejects.toThrow();
+    await expect(verifyUserJWT(token, jwksUrl, "https://auth.dev.dimo.zone")).rejects.toThrow();
   });
 
   it("accepts a token with the pinned issuer", async () => {
