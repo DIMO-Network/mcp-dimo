@@ -214,6 +214,8 @@ export function registerVehicleDataTools(server: McpServer, authState: AuthState
     "Query multiple vehicles in parallel with the same GraphQL query. **CRITICAL REQUIREMENTS: 1) You MUST call telemetry_introspect first to understand the schema structure, 2) All specified vehicles must be shared with the developer license.** This tool executes the same query against multiple tokenIds simultaneously and returns combined results. Useful for fleet operations or comparing data across multiple vehicles.",
     BatchTelemetryQuerySchema.shape,
     async (args: z.infer<typeof BatchTelemetryQuerySchema>) => {
+      await Promise.all(args.tokenIds.map((id: number) => assertVehicleAccess(authState, id)));
+
       try {
         const parsedQuery = parse(args.query!);
       } catch (error) {
@@ -227,8 +229,6 @@ export function registerVehicleDataTools(server: McpServer, authState: AuthState
           ],
         };
       }
-
-      await Promise.all(args.tokenIds.map((id: number) => assertVehicleAccess(authState, id)));
 
       // Validate all vehicles upfront
       const validationPromises = args.tokenIds.map(tokenId =>
