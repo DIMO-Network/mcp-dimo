@@ -183,6 +183,14 @@ const coreQueries = [
       }
     `,
   },
+  {
+    name: "Consumer guard: vehicle owner",
+    query: `
+      query ($tokenId: Int!) {
+        vehicle(tokenId: $tokenId) { tokenId owner }
+      }
+    `,
+  },
 ];
 
 // ═══════════════════════════════════════════════════════════════

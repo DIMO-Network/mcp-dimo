@@ -14,6 +14,10 @@ export interface AuthState {
   userOAuthToken?: StoredOAuthToken; // User's OAuth token for authorization
   vehicleJwts: Map<number, VehicleJwtCacheEntry>;
   kernelSigner?: any; // DIMO transactions SDK KernelSigner instance
+  /** Set in consumer (per-user HTTP) mode: verified wallet of the requester. */
+  userAddress?: string;
+  /** True when running the reduced consumer tool surface. */
+  consumerMode?: boolean;
 }
 
 export interface PrivilegeDefinition {
