@@ -12,6 +12,11 @@ export function getEnvConfig(env: Record<string, string | undefined> = process.e
     throw new Error("CONSUMER_MODE=true requires JWK_KEY_SET_URL");
   }
 
+  const port = env.PORT ? Number.parseInt(env.PORT, 10) : 8080;
+  if (Number.isNaN(port)) {
+    throw new Error(`PORT must be a valid integer, got: "${env.PORT}"`);
+  }
+
   return {
     clientId: env.DIMO_CLIENT_ID,
     loginBaseUrl: env.DIMO_LOGIN_BASE_URL || 'https://login.dimo.org',
@@ -27,7 +32,7 @@ export function getEnvConfig(env: Record<string, string | undefined> = process.e
     // Consumer mode and transport configuration
     transport: env.MCP_TRANSPORT === "http" ? ("http" as const) : ("stdio" as const),
     consumerMode,
-    port: env.PORT ? Number.parseInt(env.PORT, 10) : 8080,
+    port,
     jwksUrl,
   };
 }

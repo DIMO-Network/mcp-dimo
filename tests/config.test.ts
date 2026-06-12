@@ -28,4 +28,12 @@ describe("consumer/http config", () => {
       getEnvConfig({ DIMO_CLIENT_ID: "0xabc", CONSUMER_MODE: "true" }),
     ).toThrow(/JWK_KEY_SET_URL/);
   });
+
+  it("throws on non-numeric PORT", () => {
+    expect(() => getEnvConfig({ DIMO_CLIENT_ID: "0xabc", PORT: "abc" })).toThrow(/PORT/);
+  });
+
+  it("throws when DIMO_CLIENT_ID is missing", () => {
+    expect(() => getEnvConfig({})).toThrow(/DIMO_CLIENT_ID/);
+  });
 });
