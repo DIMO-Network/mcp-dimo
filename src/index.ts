@@ -11,6 +11,7 @@ import { initializeKernelSignerFromEnv } from './helpers/kernel-signer.js';
 
 // Server factory
 import { createDimoServer } from './server.js';
+import { startHttpServer } from './http.js';
 
 // Initialize auth state
 const authState: AuthState = {
@@ -85,9 +86,28 @@ async function main() {
     }));
   }
 
-  const server = createDimoServer(authState, { consumerMode: config.consumerMode });
-  const transport = new StdioServerTransport();
-  await server.connect(transport);
+  if (config.transport === "http") {
+    if (!config.jwksUrl) {
+      console.error(JSON.stringify({
+        level: "error",
+        event: "missing_jwks_url",
+        message: "MCP_TRANSPORT=http requires JWK_KEY_SET_URL to be set"
+      }));
+      process.exit(1);
+    }
+    const { port } = await startHttpServer({
+      port: config.port,
+      jwksUrl: config.jwksUrl,
+      jwtIssuer: config.jwtIssuer,
+      consumerMode: config.consumerMode,
+      baseAuthState: authState,
+    });
+    console.error(JSON.stringify({ level: "info", event: "http_listening", port, consumerMode: config.consumerMode }));
+  } else {
+    const server = createDimoServer(authState, { consumerMode: config.consumerMode });
+    const transport = new StdioServerTransport();
+    await server.connect(transport);
+  }
 }
 
 // Handle errors
