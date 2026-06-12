@@ -1,12 +1,17 @@
 // Helper function to get environment variables
-export function getEnvConfig() {
-  const env = process.env as Record<string, string | undefined>;
-  
+export function getEnvConfig(env: Record<string, string | undefined> = process.env as Record<string, string | undefined>) {
   // Check for required environment variables
   if (!env.DIMO_CLIENT_ID) {
     throw new Error('DIMO_CLIENT_ID environment variable is required');
   }
-  
+
+  const consumerMode = env.CONSUMER_MODE === "true";
+  const jwksUrl = env.JWK_KEY_SET_URL;
+
+  if (consumerMode && !jwksUrl) {
+    throw new Error("CONSUMER_MODE=true requires JWK_KEY_SET_URL");
+  }
+
   return {
     clientId: env.DIMO_CLIENT_ID,
     loginBaseUrl: env.DIMO_LOGIN_BASE_URL || 'https://login.dimo.org',
@@ -19,5 +24,10 @@ export function getEnvConfig() {
     bundlerUrl: env.DIMO_BUNDLER_URL,
     paymasterUrl: env.DIMO_PAYMASTER_URL,
     mintingWalletPrivateKey: env.DIMO_MINTER_PRIVATE_KEY,
+    // Consumer mode and transport configuration
+    transport: env.MCP_TRANSPORT === "http" ? ("http" as const) : ("stdio" as const),
+    consumerMode,
+    port: env.PORT ? Number.parseInt(env.PORT, 10) : 8080,
+    jwksUrl,
   };
 }
