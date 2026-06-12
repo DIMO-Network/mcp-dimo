@@ -120,7 +120,14 @@ export function registerVehicleDataTools(server: McpServer, authState: AuthState
     "Query the DIMO Telemetry GraphQL API for real-time or historical vehicle data. **CRITICAL REQUIREMENTS: 1) You MUST call telemetry_introspect first to understand the schema structure, 2) The tokenId parameter is automatically included in GraphQL variables.** This tool fetches telemetry data (status, location, movement, VIN, attestations) for a specific vehicle. Requires vehicle to be shared with the developer license.",
     TelemetryQuerySchema.shape,
     async (args: z.infer<typeof TelemetryQuerySchema>) => {
-      await assertVehicleAccess(authState, args.tokenId);
+      try {
+        await assertVehicleAccess(authState, args.tokenId);
+      } catch (guardError) {
+        return {
+          isError: true,
+          content: [{ type: "text" as const, text: guardError instanceof Error ? guardError.message : String(guardError) }],
+        };
+      }
       // Validate vehicle operation (auth + ownership)
       const validationError = await validateVehicleOperation(authState, args.tokenId);
       if (validationError) {
@@ -214,7 +221,14 @@ export function registerVehicleDataTools(server: McpServer, authState: AuthState
     "Query multiple vehicles in parallel with the same GraphQL query. **CRITICAL REQUIREMENTS: 1) You MUST call telemetry_introspect first to understand the schema structure, 2) All specified vehicles must be shared with the developer license.** This tool executes the same query against multiple tokenIds simultaneously and returns combined results. Useful for fleet operations or comparing data across multiple vehicles.",
     BatchTelemetryQuerySchema.shape,
     async (args: z.infer<typeof BatchTelemetryQuerySchema>) => {
-      await Promise.all(args.tokenIds.map((id: number) => assertVehicleAccess(authState, id)));
+      try {
+        await Promise.all(args.tokenIds.map((id: number) => assertVehicleAccess(authState, id)));
+      } catch (guardError) {
+        return {
+          isError: true,
+          content: [{ type: "text" as const, text: guardError instanceof Error ? guardError.message : String(guardError) }],
+        };
+      }
 
       try {
         const parsedQuery = parse(args.query!);
@@ -410,7 +424,14 @@ export function registerVehicleDataTools(server: McpServer, authState: AuthState
     "Get a comprehensive data summary for a vehicle including signal counts, availability, and time ranges. This provides an overview of what telemetry data is available for a specific vehicle token ID. **Prerequisites:** Vehicle JWT required for access.",
     DataSummarySchema.shape,
     async (args: z.infer<typeof DataSummarySchema>) => {
-      await assertVehicleAccess(authState, args.tokenId);
+      try {
+        await assertVehicleAccess(authState, args.tokenId);
+      } catch (guardError) {
+        return {
+          isError: true,
+          content: [{ type: "text" as const, text: guardError instanceof Error ? guardError.message : String(guardError) }],
+        };
+      }
       // Validate vehicle access
       const validationResult = await validateVehicleOperation(authState, args.tokenId);
       if (validationResult) {
@@ -493,7 +514,14 @@ export function registerVehicleDataTools(server: McpServer, authState: AuthState
     "Get comprehensive data summaries for multiple vehicles including signal counts, availability, and time ranges. This provides an overview of what telemetry data is available for multiple vehicle token IDs in a single request. **Prerequisites:** Vehicle JWTs required for access to each vehicle.",
     BatchDataSummarySchema.shape,
     async (args: z.infer<typeof BatchDataSummarySchema>) => {
-      await Promise.all(args.tokenIds.map((id: number) => assertVehicleAccess(authState, id)));
+      try {
+        await Promise.all(args.tokenIds.map((id: number) => assertVehicleAccess(authState, id)));
+      } catch (guardError) {
+        return {
+          isError: true,
+          content: [{ type: "text" as const, text: guardError instanceof Error ? guardError.message : String(guardError) }],
+        };
+      }
 
       // Check for validation errors in parallel
       const validationPromises = args.tokenIds.map(tokenId =>

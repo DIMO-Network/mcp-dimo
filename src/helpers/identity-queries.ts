@@ -41,7 +41,6 @@ export async function vehiclesSharedWithAgent(clientId: string): Promise<Vehicle
 
     if (response.ok) {
       const data = await response.json();
-      console.error("data", data);
       if (data.data?.vehicles) {
         return {
           totalVehiclesWithAccess: data.data.vehicles.totalCount || 0

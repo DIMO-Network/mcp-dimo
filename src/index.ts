@@ -32,6 +32,7 @@ async function main() {
       event: "no_client_id",
       message: "DIMO_CLIENT_ID is required. Please configure your DIMO credentials."
     }));
+    authState.consumerMode = false;
     const server = createDimoServer(authState, { consumerMode: false });
     const transport = new StdioServerTransport();
     await server.connect(transport);

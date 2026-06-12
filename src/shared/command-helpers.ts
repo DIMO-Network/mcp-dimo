@@ -8,6 +8,10 @@ import { ensureVehicleJwt, getDeveloperJWT } from '../helpers/developer-jwt.js';
  * Returns error response or null if validation passes
  */
 export async function validateVehicleOperation(authState: AuthState, tokenId: number) {
+  // Consumer mode: identity verified by JWT + assertVehicleAccess ownership guard;
+  // the OAuth-session check below only applies to stdio developer mode.
+  if (authState.consumerMode && authState.userAddress) return null;
+
   // Check user authentication
   if (!authState.userOAuthToken) {
     return {

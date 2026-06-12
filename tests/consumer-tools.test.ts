@@ -1,8 +1,9 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, afterEach, beforeEach } from "bun:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { createDimoServer } from "../src/server";
 import type { AuthState } from "../src/shared/types";
+import { IDENTITY_URL } from "../src/shared/types";
 
 async function listToolNames(consumerMode: boolean): Promise<string[]> {
   const authState: AuthState = { vehicleJwts: new Map(), consumerMode } as AuthState;
@@ -46,5 +47,52 @@ describe("consumer tool surface", () => {
   it("developer mode keeps the full surface", async () => {
     const names = await listToolNames(false);
     for (const t of [...CONSUMER_TOOLS, ...EXCLUDED]) expect(names).toContain(t);
+  });
+});
+
+describe("consumer-mode guard denial as structured tool error", () => {
+  let originalFetch: typeof globalThis.fetch;
+
+  beforeEach(() => {
+    originalFetch = globalThis.fetch;
+    // Stub fetch so that identity-api calls fail closed (vehicle not found → denied)
+    globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : (input as Request).url;
+      if (url === IDENTITY_URL) {
+        return new Response(
+          JSON.stringify({ data: { vehicle: null } }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      }
+      return originalFetch(input, init);
+    };
+  });
+
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
+  });
+
+  it("returns guard denial as a tool error result", async () => {
+    const authState: AuthState = {
+      vehicleJwts: new Map(),
+      consumerMode: true,
+      userAddress: "0xaaa",
+    } as AuthState;
+    const server = createDimoServer(authState, { consumerMode: true });
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    await server.connect(serverTransport);
+    const client = new Client({ name: "test", version: "0.0.0" });
+    await client.connect(clientTransport);
+
+    const result = await client.callTool({
+      name: "telemetry_query",
+      arguments: {
+        tokenId: 999999999,
+        query: "query($tokenId:Int!){signalsLatest(tokenId:$tokenId){lastSeen}}"
+      }
+    });
+
+    expect(result.isError).toBe(true);
+    expect(JSON.stringify(result.content)).toContain("not accessible");
   });
 });
