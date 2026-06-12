@@ -17,11 +17,31 @@ export interface HttpServerOptions {
   baseAuthState: AuthState;
 }
 
+const MAX_BODY_BYTES = 4 * 1024 * 1024; // matches the SDK's own MAXIMUM_MESSAGE_SIZE
+
+class BodyTooLargeError extends Error {}
+class BodyParseError extends Error {}
+
 async function readBody(req: IncomingMessage): Promise<unknown> {
   const chunks: Buffer[] = [];
-  for await (const chunk of req) chunks.push(chunk as Buffer);
+  let total = 0;
+  let tooLarge = false;
+  for await (const chunk of req) {
+    const buf = chunk as Buffer;
+    total += buf.byteLength;
+    if (total > MAX_BODY_BYTES) {
+      tooLarge = true; // drain without buffering so the client sees our response
+    } else {
+      chunks.push(buf);
+    }
+  }
+  if (tooLarge) throw new BodyTooLargeError("request body too large");
   const raw = Buffer.concat(chunks).toString("utf-8");
-  return raw.length ? JSON.parse(raw) : undefined;
+  try {
+    return raw.length ? JSON.parse(raw) : undefined;
+  } catch {
+    throw new BodyParseError("invalid JSON body");
+  }
 }
 
 function deny(res: ServerResponse, status: number, message: string) {
@@ -64,6 +84,7 @@ export async function startHttpServer(opts: HttpServerOptions) {
         userAddress: user.address,
         consumerMode: opts.consumerMode,
       };
+      const body = await readBody(req);
       const mcpServer = createDimoServer(authState, { consumerMode: opts.consumerMode });
       const transport = new StreamableHTTPServerTransport({
         sessionIdGenerator: undefined, // stateless
@@ -74,13 +95,20 @@ export async function startHttpServer(opts: HttpServerOptions) {
         void mcpServer.close();
       });
       await mcpServer.connect(transport);
-      await transport.handleRequest(req, res, await readBody(req));
+      await transport.handleRequest(req, res, body);
     } catch (error) {
-      if (!res.headersSent) deny(res, 500, "internal error");
-      console.error(JSON.stringify({ level: "error", event: "http_request_failed", error: String(error) }));
+      if (error instanceof BodyTooLargeError) {
+        if (!res.headersSent) deny(res, 413, "request body too large");
+      } else if (error instanceof BodyParseError) {
+        if (!res.headersSent) deny(res, 400, "invalid JSON body");
+      } else {
+        if (!res.headersSent) deny(res, 500, "internal error");
+        console.error(JSON.stringify({ level: "error", event: "http_request_failed", error: String(error) }));
+      }
     }
   });
 
+  server.requestTimeout = 30_000;
   await new Promise<void>(resolve => server.listen(opts.port, resolve));
   const address = server.address();
   const port = typeof address === "object" && address ? address.port : opts.port;

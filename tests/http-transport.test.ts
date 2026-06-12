@@ -77,6 +77,34 @@ describe("http transport", () => {
     expect(json.result.serverInfo.name).toBe("dimo-mcp-server");
   });
 
+  it("rejects an oversized body with 413", async () => {
+    const token = await sign("0xUserA");
+    const res = await fetch(`${baseUrl}/mcp`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        accept: "application/json, text/event-stream",
+        authorization: `Bearer ${token}`,
+      },
+      body: `{"pad":"${"x".repeat(5 * 1024 * 1024)}"}`,
+    });
+    expect(res.status).toBe(413);
+  });
+
+  it("rejects malformed JSON with 400", async () => {
+    const token = await sign("0xUserA");
+    const res = await fetch(`${baseUrl}/mcp`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        accept: "application/json, text/event-stream",
+        authorization: `Bearer ${token}`,
+      },
+      body: "{not json",
+    });
+    expect(res.status).toBe(400);
+  });
+
   it("lists only consumer tools", async () => {
     const token = await sign("0xUserA");
     const res = await mcpRequest(token, {
