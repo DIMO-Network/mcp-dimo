@@ -16,11 +16,13 @@ describe("consumer/http config", () => {
       CONSUMER_MODE: "true",
       PORT: "9090",
       JWK_KEY_SET_URL: "https://auth.dev.dimo.zone/keys",
+      JWT_ISSUER: "https://auth.dev.dimo.zone",
     });
     expect(config.transport).toBe("http");
     expect(config.consumerMode).toBe(true);
     expect(config.port).toBe(9090);
     expect(config.jwksUrl).toBe("https://auth.dev.dimo.zone/keys");
+    expect(config.jwtIssuer).toBe("https://auth.dev.dimo.zone");
   });
 
   it("throws when consumer mode enabled without jwks url", () => {

@@ -34,5 +34,6 @@ export function getEnvConfig(env: Record<string, string | undefined> = process.e
     consumerMode,
     port,
     jwksUrl,
+    jwtIssuer: env.JWT_ISSUER,
   };
 }

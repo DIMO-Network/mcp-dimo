@@ -52,4 +52,25 @@ describe("verifyUserJWT", () => {
       .sign(rogue.privateKey);
     expect(verifyUserJWT(token, jwksUrl)).rejects.toThrow();
   });
+
+  it("rejects a token from a different issuer when issuer is pinned", async () => {
+    const token = await new SignJWT({ ethereum_address: "0xAbC123" })
+      .setProtectedHeader({ alg: "RS256", kid: "test-key" })
+      .setIssuer("https://evil.example.com")
+      .setIssuedAt()
+      .setExpirationTime("10m")
+      .sign(privateKey);
+    expect(verifyUserJWT(token, jwksUrl, "https://auth.dev.dimo.zone")).rejects.toThrow();
+  });
+
+  it("accepts a token with the pinned issuer", async () => {
+    const token = await new SignJWT({ ethereum_address: "0xAbC123" })
+      .setProtectedHeader({ alg: "RS256", kid: "test-key" })
+      .setIssuer("https://auth.dev.dimo.zone")
+      .setIssuedAt()
+      .setExpirationTime("10m")
+      .sign(privateKey);
+    const user = await verifyUserJWT(token, jwksUrl, "https://auth.dev.dimo.zone");
+    expect(user.address).toBe("0xabc123");
+  });
 });
