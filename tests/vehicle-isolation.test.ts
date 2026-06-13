@@ -13,6 +13,8 @@ const OWNERS_MAP: Record<number, string> = {
   7:  OWNER_7,
 };
 
+const queriedTokenIds: number[] = [];
+
 let jwksServer: ReturnType<typeof Bun.serve>;
 let privateKey: CryptoKey;
 let httpServer: Awaited<ReturnType<typeof startHttpServer>>;
@@ -27,9 +29,9 @@ beforeAll(async () => {
   jwksServer = Bun.serve({ port: 0, fetch: () => Response.json({ keys: [jwk] }) });
 
   // Stub globalThis.fetch to intercept IDENTITY_URL ownership queries.
-  // jose uses createRemoteJWKSet which has its own internal HTTP client and
-  // does NOT go through globalThis.fetch, so there is no collision with JWKS
-  // fetches. All other URLs are passed through to the real fetch.
+  // jose's createRemoteJWKSet also calls globalThis.fetch, but its URL
+  // (http://localhost:<jwksServer.port>/) does not match IDENTITY_URL, so
+  // it falls through to originalFetch and reaches the real JWKS server.
   originalFetch = globalThis.fetch;
   globalThis.fetch = async (
     input: RequestInfo | URL,
@@ -50,8 +52,9 @@ beforeAll(async () => {
           typeof init?.body === "string" ? init.body : new TextDecoder().decode(init?.body as ArrayBuffer),
         );
         tokenId = body?.variables?.tokenId;
-      } catch {
-        // fall through — unknown token means no vehicle
+        queriedTokenIds.push(tokenId);
+      } catch (err) {
+        throw new Error(`Stub could not parse IDENTITY_URL request body: ${err}`);
       }
 
       if (tokenId !== undefined && OWNERS_MAP[tokenId] !== undefined) {
@@ -125,9 +128,11 @@ async function callTelemetry(token: string, tokenId: number): Promise<unknown> {
 describe("vehicle isolation — consumer mode security", () => {
   it("user B cannot query user A's vehicle", async () => {
     // Sign as the owner of vehicle 7 (user B), but request vehicle 42 (owned by user A).
+    queriedTokenIds.length = 0;
     const token = await sign(OWNER_7);
     const json = await callTelemetry(token, 42);
     expect(JSON.stringify(json)).toContain("not accessible");
+    expect(queriedTokenIds).toContain(42);
   });
 
   it("owner passes the guard", async () => {
@@ -135,9 +140,12 @@ describe("vehicle isolation — consumer mode security", () => {
     // expects that "not accessible" does NOT appear in the response.
     // A later failure (missing developer JWT, telemetry auth, etc.) is acceptable —
     // what matters is the guard itself is satisfied.
+    queriedTokenIds.length = 0;
     const token = await sign(OWNER_42);
     const json = await callTelemetry(token, 42);
-    expect(JSON.stringify(json)).not.toContain("not accessible");
+    const text: string = (json as any)?.result?.content?.[0]?.text ?? JSON.stringify(json);
+    expect(text).not.toContain("not accessible");
+    expect(queriedTokenIds).toContain(42); // guard actually ran the ownership query
   });
 
   it("unknown vehicle is denied", async () => {
