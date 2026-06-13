@@ -1,0 +1,150 @@
+import { afterAll, beforeAll, describe, expect, it } from "bun:test";
+import { exportJWK, generateKeyPair, SignJWT } from "jose";
+import { startHttpServer } from "../src/http.js";
+import type { AuthState } from "../src/shared/types.js";
+import { IDENTITY_URL } from "../src/shared/types.js";
+
+// Full 40 hex-char addresses (0x + 40 chars = 42 chars total).
+const OWNER_42 = "0x" + "a".repeat(38) + "01"; // 0xaaa...a01 (42 chars total)
+const OWNER_7  = "0x" + "b".repeat(38) + "02"; // 0xbbb...b02 (42 chars total)
+
+const OWNERS_MAP: Record<number, string> = {
+  42: OWNER_42,
+  7:  OWNER_7,
+};
+
+let jwksServer: ReturnType<typeof Bun.serve>;
+let privateKey: CryptoKey;
+let httpServer: Awaited<ReturnType<typeof startHttpServer>>;
+let baseUrl: string;
+let originalFetch: typeof globalThis.fetch;
+
+beforeAll(async () => {
+  // RS256 keypair + JWKS server
+  const pair = await generateKeyPair("RS256");
+  privateKey = pair.privateKey;
+  const jwk = { ...(await exportJWK(pair.publicKey)), kid: "k1", alg: "RS256", use: "sig" };
+  jwksServer = Bun.serve({ port: 0, fetch: () => Response.json({ keys: [jwk] }) });
+
+  // Stub globalThis.fetch to intercept IDENTITY_URL ownership queries.
+  // jose uses createRemoteJWKSet which has its own internal HTTP client and
+  // does NOT go through globalThis.fetch, so there is no collision with JWKS
+  // fetches. All other URLs are passed through to the real fetch.
+  originalFetch = globalThis.fetch;
+  globalThis.fetch = async (
+    input: RequestInfo | URL,
+    init?: RequestInit,
+  ): Promise<Response> => {
+    const url =
+      typeof input === "string"
+        ? input
+        : input instanceof URL
+          ? input.href
+          : (input as Request).url;
+
+    if (url === IDENTITY_URL) {
+      // Parse tokenId out of the request body to route to the right owner.
+      let tokenId: number | undefined;
+      try {
+        const body = JSON.parse(
+          typeof init?.body === "string" ? init.body : new TextDecoder().decode(init?.body as ArrayBuffer),
+        );
+        tokenId = body?.variables?.tokenId;
+      } catch {
+        // fall through — unknown token means no vehicle
+      }
+
+      if (tokenId !== undefined && OWNERS_MAP[tokenId] !== undefined) {
+        return new Response(
+          JSON.stringify({ data: { vehicle: { tokenId, owner: OWNERS_MAP[tokenId] } } }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+
+      // Unknown tokenId — respond with errors (guard will deny)
+      return new Response(
+        JSON.stringify({ errors: [{ message: "vehicle not found" }] }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    }
+
+    // Pass everything else through (e.g. any other real-network calls)
+    return originalFetch(input, init);
+  };
+
+  const baseAuthState: AuthState = { vehicleJwts: new Map() } as AuthState;
+  httpServer = await startHttpServer({
+    port: 0,
+    jwksUrl: `http://localhost:${jwksServer.port}`,
+    consumerMode: true,
+    baseAuthState,
+  });
+  baseUrl = `http://localhost:${httpServer.port}`;
+});
+
+afterAll(async () => {
+  globalThis.fetch = originalFetch;
+  await httpServer.close();
+  jwksServer.stop();
+});
+
+/** Sign a JWT whose ethereum_address claim is the given wallet address. */
+function sign(address: string): Promise<string> {
+  return new SignJWT({ ethereum_address: address })
+    .setProtectedHeader({ alg: "RS256", kid: "k1" })
+    .setIssuedAt()
+    .setExpirationTime("10m")
+    .sign(privateKey);
+}
+
+/** POST a tools/call for telemetry_query to /mcp and return the parsed JSON. */
+async function callTelemetry(token: string, tokenId: number): Promise<unknown> {
+  const res = await fetch(`${baseUrl}/mcp`, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      accept: "application/json, text/event-stream",
+      authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({
+      jsonrpc: "2.0",
+      id: 1,
+      method: "tools/call",
+      params: {
+        name: "telemetry_query",
+        arguments: {
+          tokenId,
+          query: "query($tokenId:Int!){signalsLatest(tokenId:$tokenId){lastSeen}}",
+        },
+      },
+    }),
+  });
+  return res.json();
+}
+
+describe("vehicle isolation — consumer mode security", () => {
+  it("user B cannot query user A's vehicle", async () => {
+    // Sign as the owner of vehicle 7 (user B), but request vehicle 42 (owned by user A).
+    const token = await sign(OWNER_7);
+    const json = await callTelemetry(token, 42);
+    expect(JSON.stringify(json)).toContain("not accessible");
+  });
+
+  it("owner passes the guard", async () => {
+    // Sign as the actual owner of vehicle 42. Guard should pass; the test
+    // expects that "not accessible" does NOT appear in the response.
+    // A later failure (missing developer JWT, telemetry auth, etc.) is acceptable —
+    // what matters is the guard itself is satisfied.
+    const token = await sign(OWNER_42);
+    const json = await callTelemetry(token, 42);
+    expect(JSON.stringify(json)).not.toContain("not accessible");
+  });
+
+  it("unknown vehicle is denied", async () => {
+    // tokenId 999 is not in OWNERS_MAP — IDENTITY_URL stub returns an errors
+    // array, which assertVehicleAccess treats as a denial.
+    const token = await sign(OWNER_42);
+    const json = await callTelemetry(token, 999);
+    expect(JSON.stringify(json)).toContain("not accessible");
+  });
+});
