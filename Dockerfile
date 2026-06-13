@@ -27,5 +27,7 @@ COPY --from=prerelease /usr/src/app/package.json .
 
 # run the app
 USER bun
-ENV ENDPOINT=https://identity-api.dimo.zone/query
+ENV MCP_TRANSPORT=http
+ENV PORT=8080
+EXPOSE 8080
 ENTRYPOINT [ "bun", "run", "src/index.ts" ]
