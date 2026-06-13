@@ -48,24 +48,27 @@ export async function validateVehicleOperation(authState: AuthState, tokenId: nu
  */
 export async function getVehicleJwtWithValidation(authState: AuthState, tokenId: number, customErrorMessage?: string) {
   try {
-    // Check developer JWT first
+    // Lazily fetch developer JWT if not yet present.
     if (!authState.developerJwt) {
-      authState.developerJwt = await getDeveloperJWT(authState.dimo!, {
-        clientId: getEnvConfig().clientId,
-        domain: getEnvConfig().domain!,
-        privateKey: getEnvConfig().privateKey!
-      });
-      return {
-        error: {
-          isError: true,
-          content: [
-            {
-              type: "text" as const,
-              text: `Developer JWT not configured. Please set DIMO_DOMAIN and DIMO_PRIVATE_KEY environment variables. Current configuration is missing required credentials for API access.`,
-            },
-          ],
-        }
-      };
+      try {
+        authState.developerJwt = await getDeveloperJWT(authState.dimo!, {
+          clientId: getEnvConfig().clientId,
+          domain: getEnvConfig().domain!,
+          privateKey: getEnvConfig().privateKey!
+        });
+      } catch (devJwtError) {
+        return {
+          error: {
+            isError: true,
+            content: [
+              {
+                type: "text" as const,
+                text: `Developer JWT not configured. Please set DIMO_DOMAIN and DIMO_PRIVATE_KEY environment variables. Current configuration is missing required credentials for API access.`,
+              },
+            ],
+          }
+        };
+      }
     }
 
     const jwt = await ensureVehicleJwt(authState, tokenId);

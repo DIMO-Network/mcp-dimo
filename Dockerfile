@@ -29,5 +29,6 @@ COPY --from=prerelease /usr/src/app/package.json .
 USER bun
 ENV MCP_TRANSPORT=http
 ENV PORT=8080
+ENV CONSUMER_MODE=true
 EXPOSE 8080
 ENTRYPOINT [ "bun", "run", "src/index.ts" ]

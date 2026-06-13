@@ -182,6 +182,25 @@ Ready to help you optimize and manage your vehicle fleet with real telemetry dat
       try {
         const config = getEnvConfig();
 
+        // Consumer mode: report only the authenticated wallet's own shared vehicles.
+        if (authState.consumerMode && authState.userAddress) {
+          const yourVehicles = await currentUserVehiclesSharedWithAgent(config.clientId, authState.userAddress);
+          return {
+            content: [{
+              type: "text" as const,
+              text: JSON.stringify({
+                clientId: config.clientId,
+                isUserLoggedIn: true,
+                totalOfYourVehiclesWithAccess: yourVehicles.totalVehiclesWithAccess,
+                vehicles: yourVehicles.vehicles,
+                message: yourVehicles.totalVehiclesWithAccess === 0
+                  ? `You are authenticated (wallet: ${authState.userAddress}) but haven't shared any vehicles with me yet. You can share vehicles through the DIMO app to grant me access to your vehicle data.`
+                  : `You are authenticated (wallet: ${authState.userAddress}) and have ${yourVehicles.totalVehiclesWithAccess} vehicle(s) shared with this developer.`,
+              }, null, 2)
+            }]
+          };
+        }
+
         const vehicleInfo = await vehiclesSharedWithAgent(config.clientId);
         let yourVehicleInfo;
         
