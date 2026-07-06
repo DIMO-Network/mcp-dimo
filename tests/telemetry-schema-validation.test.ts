@@ -5,6 +5,7 @@
  * are valid against the full DIMO Telemetry schema.
  */
 
+import { describe, it, expect } from "bun:test";
 import { buildSchema, parse, validate, type GraphQLSchema } from "graphql";
 import { readFileSync } from "fs";
 import { join, dirname } from "path";
@@ -1098,7 +1099,11 @@ console.log("\n═════════════════════�
 console.log(`Results: ${passed} passed, ${failed} failed`);
 console.log("═══════════════════════════════════════════════════════════════");
 
-if (failed > 0) {
-  process.exit(1);
-}
+// Real bun:test case so a failure is counted and does not process.exit and abort
+// the other suites that load after this file.
+describe("telemetry schema validation", () => {
+  it("all curated example queries validate against the schema", () => {
+    expect(failed).toBe(0);
+  });
+});
 

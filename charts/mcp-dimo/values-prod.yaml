@@ -12,6 +12,11 @@ env:
   CONSUMER_MODE: "true"
   JWK_KEY_SET_URL: https://auth.dimo.zone/keys
   JWT_ISSUER: https://auth.dimo.zone
+  # OPTIONAL but strongly recommended: the expected `aud` of DIMO login JWTs.
+  # Leave UNSET until you confirm the real value against a live token — a wrong
+  # value rejects every request. When set, it closes the confused-deputy gap.
+  # JWT_AUDIENCE: "<confirmed-dimo-login-audience>"
+  IDENTITY_API_URL: https://identity-api.dimo.zone/query
 ingress:
   enabled: false
 resources:

@@ -5,7 +5,6 @@ import { introspectEndpoint } from "../helpers/introspection.js";
 import type { AuthState } from '../shared/types.js';
 import { IDENTITY_URL, TELEMETRY_URL } from '../shared/types.js';
 import { validateVehicleOperation, getVehicleJwtWithValidation } from '../shared/command-helpers.js';
-import { assertVehicleAccess } from '../shared/consumer-guard.js';
 
 // Schemas
 const IdentityQuerySchema = z.object({
@@ -21,7 +20,7 @@ const TelemetryQuerySchema = z.object({
 
 const BatchTelemetryQuerySchema = z.object({
   query: z.string(),
-  tokenIds: z.array(z.number()).min(1, "At least one tokenId is required"),
+  tokenIds: z.array(z.number()).min(1, "At least one tokenId is required").max(50, "At most 50 tokenIds per request"),
   variables: z.record(z.string(), z.any()).optional().default({})
 });
 
@@ -30,13 +29,17 @@ const DataSummarySchema = z.object({
 });
 
 const BatchDataSummarySchema = z.object({
-  tokenIds: z.array(z.number()).min(1, "At least one tokenId is required").describe("Array of vehicle token IDs to get data summaries for")
+  tokenIds: z.array(z.number()).min(1, "At least one tokenId is required").max(50, "At most 50 tokenIds per request").describe("Array of vehicle token IDs to get data summaries for")
 });
 
-export function registerVehicleDataTools(server: McpServer, authState: AuthState) {
+export function registerVehicleDataTools(
+  server: McpServer,
+  authState: AuthState,
+  opts: { includeIdentityTools: boolean } = { includeIdentityTools: true },
+) {
 
-  // Identity API query tool
-  server.tool(
+  // Identity API query tool (fleet-wide, unscoped — excluded from consumer surface)
+  if (opts.includeIdentityTools) server.tool(
     "identity_query",
     "Query the DIMO Identity GraphQL API for public data. **IMPORTANT: You MUST call identity_introspect first to understand the schema structure before making any identity queries.** Use this tool to fetch public identity data (user, developer license, aftermarket device, manufacturer, or vehicle info). No authentication required. Common queries: vehicle details, manufacturer info, device definitions.",
     IdentityQuerySchema.shape,
@@ -120,15 +123,7 @@ export function registerVehicleDataTools(server: McpServer, authState: AuthState
     "Query the DIMO Telemetry GraphQL API for real-time or historical vehicle data. **CRITICAL REQUIREMENTS: 1) You MUST call telemetry_introspect first to understand the schema structure, 2) The tokenId parameter is automatically included in GraphQL variables.** This tool fetches telemetry data (status, location, movement, VIN, attestations) for a specific vehicle. Requires vehicle to be shared with the developer license.",
     TelemetryQuerySchema.shape,
     async (args: z.infer<typeof TelemetryQuerySchema>) => {
-      try {
-        await assertVehicleAccess(authState, args.tokenId);
-      } catch (guardError) {
-        return {
-          isError: true,
-          content: [{ type: "text" as const, text: guardError instanceof Error ? guardError.message : String(guardError) }],
-        };
-      }
-      // Validate vehicle operation (auth + ownership)
+      // Validate vehicle operation (auth + per-user ownership guard)
       const validationError = await validateVehicleOperation(authState, args.tokenId);
       if (validationError) {
         return validationError;
@@ -221,14 +216,9 @@ export function registerVehicleDataTools(server: McpServer, authState: AuthState
     "Query multiple vehicles in parallel with the same GraphQL query. **CRITICAL REQUIREMENTS: 1) You MUST call telemetry_introspect first to understand the schema structure, 2) All specified vehicles must be shared with the developer license.** This tool executes the same query against multiple tokenIds simultaneously and returns combined results. Useful for fleet operations or comparing data across multiple vehicles.",
     BatchTelemetryQuerySchema.shape,
     async (args: z.infer<typeof BatchTelemetryQuerySchema>) => {
-      try {
-        await Promise.all(args.tokenIds.map((id: number) => assertVehicleAccess(authState, id)));
-      } catch (guardError) {
-        return {
-          isError: true,
-          content: [{ type: "text" as const, text: guardError instanceof Error ? guardError.message : String(guardError) }],
-        };
-      }
+      // De-duplicate tokenIds so repeated ids don't multiply upstream calls.
+      // Per-vehicle access is enforced by validateVehicleOperation below.
+      args.tokenIds = [...new Set(args.tokenIds)];
 
       try {
         const parsedQuery = parse(args.query!);
@@ -384,8 +374,8 @@ export function registerVehicleDataTools(server: McpServer, authState: AuthState
     }
   );
 
-  // Identity API schema introspection
-  server.tool(
+  // Identity API schema introspection (excluded from consumer surface)
+  if (opts.includeIdentityTools) server.tool(
     "identity_introspect",
     "Introspect the DIMO Identity GraphQL endpoint and return the schema SDL. **ALWAYS call this tool first** before using identity_query to understand the available fields, types, and query structure. This discovers the structure of the public identity API including available vehicle, manufacturer, and device fields.",
     async () => {
@@ -424,15 +414,7 @@ export function registerVehicleDataTools(server: McpServer, authState: AuthState
     "Get a comprehensive data summary for a vehicle including signal counts, availability, and time ranges. This provides an overview of what telemetry data is available for a specific vehicle token ID. **Prerequisites:** Vehicle JWT required for access.",
     DataSummarySchema.shape,
     async (args: z.infer<typeof DataSummarySchema>) => {
-      try {
-        await assertVehicleAccess(authState, args.tokenId);
-      } catch (guardError) {
-        return {
-          isError: true,
-          content: [{ type: "text" as const, text: guardError instanceof Error ? guardError.message : String(guardError) }],
-        };
-      }
-      // Validate vehicle access
+      // Validate vehicle access (auth + per-user ownership guard)
       const validationResult = await validateVehicleOperation(authState, args.tokenId);
       if (validationResult) {
         return validationResult;
@@ -514,14 +496,9 @@ export function registerVehicleDataTools(server: McpServer, authState: AuthState
     "Get comprehensive data summaries for multiple vehicles including signal counts, availability, and time ranges. This provides an overview of what telemetry data is available for multiple vehicle token IDs in a single request. **Prerequisites:** Vehicle JWTs required for access to each vehicle.",
     BatchDataSummarySchema.shape,
     async (args: z.infer<typeof BatchDataSummarySchema>) => {
-      try {
-        await Promise.all(args.tokenIds.map((id: number) => assertVehicleAccess(authState, id)));
-      } catch (guardError) {
-        return {
-          isError: true,
-          content: [{ type: "text" as const, text: guardError instanceof Error ? guardError.message : String(guardError) }],
-        };
-      }
+      // De-duplicate tokenIds so repeated ids don't multiply upstream calls.
+      // Per-vehicle access is enforced by validateVehicleOperation below.
+      args.tokenIds = [...new Set(args.tokenIds)];
 
       // Check for validation errors in parallel
       const validationPromises = args.tokenIds.map(tokenId =>

@@ -71,14 +71,14 @@ describe("http transport", () => {
   });
 
   it("initializes a session for a valid user", async () => {
-    const res = await mcpRequest(await sign("0xUserA"), INITIALIZE);
+    const res = await mcpRequest(await sign("0x00000000000000000000000000000000000000Aa"), INITIALIZE);
     expect(res.status).toBe(200);
     const json = await res.json();
     expect(json.result.serverInfo.name).toBe("dimo-mcp-server");
   });
 
   it("rejects an oversized body with 413", async () => {
-    const token = await sign("0xUserA");
+    const token = await sign("0x00000000000000000000000000000000000000Aa");
     const res = await fetch(`${baseUrl}/mcp`, {
       method: "POST",
       headers: {
@@ -92,7 +92,7 @@ describe("http transport", () => {
   });
 
   it("rejects malformed JSON with 400", async () => {
-    const token = await sign("0xUserA");
+    const token = await sign("0x00000000000000000000000000000000000000Aa");
     const res = await fetch(`${baseUrl}/mcp`, {
       method: "POST",
       headers: {
@@ -106,7 +106,7 @@ describe("http transport", () => {
   });
 
   it("lists only consumer tools", async () => {
-    const token = await sign("0xUserA");
+    const token = await sign("0x00000000000000000000000000000000000000Aa");
     const res = await mcpRequest(token, {
       jsonrpc: "2.0", id: 2, method: "tools/list", params: {},
     });

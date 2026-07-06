@@ -4,10 +4,12 @@
  * All queries validate against: dimo-identity-schema.graphql
  */
 
+import { describe, it, expect } from "bun:test";
 import { buildSchema, parse, validate, type GraphQLSchema } from "graphql";
 import { readFileSync } from "fs";
 import { join, dirname } from "path";
 import { fileURLToPath } from "url";
+import { ACCESS_QUERY } from "../src/shared/consumer-guard";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(__dirname, "..");
@@ -955,6 +957,17 @@ console.log("\n═════════════════════�
 console.log(`Results: ${totalPassed} passed, ${totalFailed} failed`);
 console.log("═══════════════════════════════════════════════════════════════");
 
-if (totalFailed > 0) {
-  process.exit(1);
-}
+// Real bun:test cases so a failure is attributed and counted (and does not
+// process.exit and abort other suites), and so the queries the code actually
+// SENDS are validated — not just hand-copied fixtures.
+describe("identity schema validation", () => {
+  it("all curated example queries validate against the schema", () => {
+    expect(totalFailed).toBe(0);
+  });
+
+  it("consumer-guard ACCESS_QUERY validates against the identity schema", () => {
+    const result = validateQuery(ACCESS_QUERY);
+    expect(result.errors).toEqual([]);
+    expect(result.valid).toBe(true);
+  });
+});

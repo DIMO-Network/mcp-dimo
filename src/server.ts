@@ -18,7 +18,9 @@ export interface ServerOptions {
 export function createDimoServer(authState: AuthState, opts: ServerOptions): McpServer {
   const server = new McpServer({ name: "dimo-mcp-server", version: "1.0.0" });
   registerServerIdentityTools(server, authState, { includeOAuthTools: !opts.consumerMode });
-  registerVehicleDataTools(server, authState);
+  // identity_query / identity_introspect are fleet-wide and unscoped by tokenId,
+  // so they are excluded from the consumer surface (which is per-user isolated).
+  registerVehicleDataTools(server, authState, { includeIdentityTools: !opts.consumerMode });
   if (!opts.consumerMode) {
     registerVehicleCommandTools(server, authState);
     registerUtilityTools(server, authState);

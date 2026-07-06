@@ -29,18 +29,23 @@ function signToken(claims: Record<string, unknown>, expiresIn = "10m") {
 
 describe("verifyUserJWT", () => {
   it("returns the ethereum address from a valid token", async () => {
-    const token = await signToken({ ethereum_address: "0xAbC123", sub: "CioweA" });
+    const token = await signToken({ ethereum_address: "0xAbC1230000000000000000000000000000000000", sub: "CioweA" });
     const user = await verifyUserJWT(token, jwksUrl);
-    expect(user.address).toBe("0xabc123"); // lowercased
+    expect(user.address).toBe("0xabc1230000000000000000000000000000000000"); // lowercased
   });
 
   it("rejects an expired token", async () => {
-    const token = await signToken({ ethereum_address: "0xAbC123" }, "-1m");
+    const token = await signToken({ ethereum_address: "0xAbC1230000000000000000000000000000000000" }, "-1m");
     await expect(verifyUserJWT(token, jwksUrl)).rejects.toThrow();
   });
 
   it("rejects a token without ethereum_address", async () => {
     const token = await signToken({ sub: "CioweA" });
+    await expect(verifyUserJWT(token, jwksUrl)).rejects.toThrow(/ethereum_address/);
+  });
+
+  it("rejects a malformed (non-20-byte) ethereum_address", async () => {
+    const token = await signToken({ ethereum_address: "0xZZ" });
     await expect(verifyUserJWT(token, jwksUrl)).rejects.toThrow(/ethereum_address/);
   });
 
@@ -54,7 +59,7 @@ describe("verifyUserJWT", () => {
   });
 
   it("rejects a token from a different issuer when issuer is pinned", async () => {
-    const token = await new SignJWT({ ethereum_address: "0xAbC123" })
+    const token = await new SignJWT({ ethereum_address: "0xAbC1230000000000000000000000000000000000" })
       .setProtectedHeader({ alg: "RS256", kid: "test-key" })
       .setIssuer("https://evil.example.com")
       .setIssuedAt()
@@ -64,13 +69,34 @@ describe("verifyUserJWT", () => {
   });
 
   it("accepts a token with the pinned issuer", async () => {
-    const token = await new SignJWT({ ethereum_address: "0xAbC123" })
+    const token = await new SignJWT({ ethereum_address: "0xAbC1230000000000000000000000000000000000" })
       .setProtectedHeader({ alg: "RS256", kid: "test-key" })
       .setIssuer("https://auth.dev.dimo.zone")
       .setIssuedAt()
       .setExpirationTime("10m")
       .sign(privateKey);
     const user = await verifyUserJWT(token, jwksUrl, "https://auth.dev.dimo.zone");
-    expect(user.address).toBe("0xabc123");
+    expect(user.address).toBe("0xabc1230000000000000000000000000000000000");
+  });
+
+  it("rejects a token whose audience is another app when audience is pinned", async () => {
+    const token = await new SignJWT({ ethereum_address: "0xAbC1230000000000000000000000000000000000" })
+      .setProtectedHeader({ alg: "RS256", kid: "test-key" })
+      .setAudience("some-other-app")
+      .setIssuedAt()
+      .setExpirationTime("10m")
+      .sign(privateKey);
+    await expect(verifyUserJWT(token, jwksUrl, undefined, "dimo-mcp")).rejects.toThrow();
+  });
+
+  it("accepts a token with the pinned audience", async () => {
+    const token = await new SignJWT({ ethereum_address: "0xAbC1230000000000000000000000000000000000" })
+      .setProtectedHeader({ alg: "RS256", kid: "test-key" })
+      .setAudience("dimo-mcp")
+      .setIssuedAt()
+      .setExpirationTime("10m")
+      .sign(privateKey);
+    const user = await verifyUserJWT(token, jwksUrl, undefined, "dimo-mcp");
+    expect(user.address).toBe("0xabc1230000000000000000000000000000000000");
   });
 });

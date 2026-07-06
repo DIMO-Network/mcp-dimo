@@ -2,6 +2,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { createDimoServer } from "./server.js";
 import { verifyUserJWT } from "./shared/user-auth.js";
+import { ensureDeveloperJwt } from "./helpers/developer-jwt.js";
 import type { AuthState } from "./shared/types.js";
 
 export interface HttpServerOptions {
@@ -9,6 +10,8 @@ export interface HttpServerOptions {
   jwksUrl: string;
   /** Optional expected `iss` claim; recommended in production. */
   jwtIssuer?: string;
+  /** Expected `aud` claim; binds tokens to this deployment (required in config). */
+  jwtAudience?: string;
   consumerMode: boolean;
   /** Process-wide state: DIMO SDK instance + developer JWT + vehicle-JWT
    * cache, shared across requests. Vehicle JWTs are keyed by tokenId and are
@@ -72,13 +75,18 @@ export async function startHttpServer(opts: HttpServerOptions) {
       }
       let user;
       try {
-        user = await verifyUserJWT(header.slice("Bearer ".length), opts.jwksUrl, opts.jwtIssuer);
+        user = await verifyUserJWT(header.slice("Bearer ".length), opts.jwksUrl, opts.jwtIssuer, opts.jwtAudience);
       } catch {
         deny(res, 401, "invalid token");
         return;
       }
 
-      // Per-request auth context over shared process-wide credentials.
+      // Prime the developer JWT on the SHARED base state (memoized) so the write
+      // survives — the per-request copy below would otherwise discard it, making
+      // every request re-authenticate. Failure is non-fatal; tools error clearly.
+      await ensureDeveloperJwt(opts.baseAuthState).catch(() => {});
+
+      // Per-request auth context: overlay identity over shared credentials.
       const authState: AuthState = {
         ...opts.baseAuthState,
         userAddress: user.address,
@@ -90,9 +98,14 @@ export async function startHttpServer(opts: HttpServerOptions) {
         sessionIdGenerator: undefined, // stateless
         enableJsonResponse: true,
       });
+      let closed = false;
       res.on("close", () => {
-        void transport.close();
-        void mcpServer.close();
+        if (closed) return;
+        closed = true;
+        // Floating rejections here would be unhandled and can crash the process,
+        // taking down all concurrent users — swallow them explicitly.
+        void transport.close().catch(() => {});
+        void mcpServer.close().catch(() => {});
       });
       await mcpServer.connect(transport);
       await transport.handleRequest(req, res, body);
@@ -101,15 +114,33 @@ export async function startHttpServer(opts: HttpServerOptions) {
         if (!res.headersSent) deny(res, 413, "request body too large");
       } else if (error instanceof BodyParseError) {
         if (!res.headersSent) deny(res, 400, "invalid JSON body");
-      } else {
-        if (!res.headersSent) deny(res, 500, "internal error");
+      } else if (!res.headersSent) {
+        deny(res, 500, "internal error");
         console.error(JSON.stringify({ level: "error", event: "http_request_failed", error: String(error) }));
+      } else {
+        // Headers already sent: can't send a JSON-RPC error, so tear down the
+        // socket instead of leaving a half-written keep-alive connection wedged.
+        console.error(JSON.stringify({ level: "error", event: "http_request_failed", error: String(error) }));
+        res.destroy();
       }
     }
   });
 
   server.requestTimeout = 30_000;
-  await new Promise<void>(resolve => server.listen(opts.port, resolve));
+  await new Promise<void>((resolve, reject) => {
+    const onError = (err: NodeJS.ErrnoException) => {
+      console.error(JSON.stringify({ level: "error", event: "http_listen_failed", error: err.message }));
+      reject(err);
+    };
+    server.once("error", onError);
+    server.listen(opts.port, () => {
+      server.off("error", onError);
+      // Keep a lifetime error handler so a late listener error doesn't crash the process.
+      server.on("error", (err) =>
+        console.error(JSON.stringify({ level: "error", event: "http_server_error", error: String(err) })));
+      resolve();
+    });
+  });
   const address = server.address();
   const port = typeof address === "object" && address ? address.port : opts.port;
   return {

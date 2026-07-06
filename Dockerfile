@@ -27,8 +27,11 @@ COPY --from=prerelease /usr/src/app/package.json .
 
 # run the app
 USER bun
+# HTTP transport implies consumer mode. The server FAILS FAST at startup unless
+# JWK_KEY_SET_URL and JWT_ISSUER are also provided at runtime (see the Helm chart
+# values); JWT_AUDIENCE is optional but recommended. DIMO_CLIENT_ID and the
+# developer-license credentials come from the deployment secret.
 ENV MCP_TRANSPORT=http
 ENV PORT=8080
-ENV CONSUMER_MODE=true
 EXPOSE 8080
 ENTRYPOINT [ "bun", "run", "src/index.ts" ]

@@ -7,6 +7,7 @@ import { IDENTITY_URL } from "../src/shared/types.js";
 // Full 40 hex-char addresses (0x + 40 chars = 42 chars total).
 const OWNER_42 = "0x" + "a".repeat(38) + "01"; // 0xaaa...a01 (42 chars total)
 const OWNER_7  = "0x" + "b".repeat(38) + "02"; // 0xbbb...b02 (42 chars total)
+const CLIENT   = "0x" + "c".repeat(38) + "03"; // developer-license clientId
 
 const OWNERS_MAP: Record<number, string> = {
   42: OWNER_42,
@@ -14,14 +15,21 @@ const OWNERS_MAP: Record<number, string> = {
 };
 
 const queriedTokenIds: number[] = [];
+const futureIso = () => new Date(Date.now() + 60 * 60 * 1000).toISOString();
 
 let jwksServer: ReturnType<typeof Bun.serve>;
 let privateKey: CryptoKey;
 let httpServer: Awaited<ReturnType<typeof startHttpServer>>;
 let baseUrl: string;
 let originalFetch: typeof globalThis.fetch;
+let originalClientId: string | undefined;
 
 beforeAll(async () => {
+  // The guard reads clientId from getEnvConfig(); every mapped vehicle below is
+  // shared with this license so ownership is the only variable under test.
+  originalClientId = process.env.DIMO_CLIENT_ID;
+  process.env.DIMO_CLIENT_ID = CLIENT;
+
   // RS256 keypair + JWKS server
   const pair = await generateKeyPair("RS256");
   privateKey = pair.privateKey;
@@ -33,7 +41,7 @@ beforeAll(async () => {
   // (http://localhost:<jwksServer.port>/) does not match IDENTITY_URL, so
   // it falls through to originalFetch and reaches the real JWKS server.
   originalFetch = globalThis.fetch;
-  globalThis.fetch = async (
+  globalThis.fetch = (async (
     input: RequestInfo | URL,
     init?: RequestInit,
   ): Promise<Response> => {
@@ -52,14 +60,23 @@ beforeAll(async () => {
           typeof init?.body === "string" ? init.body : new TextDecoder().decode(init?.body as ArrayBuffer),
         );
         tokenId = body?.variables?.tokenId;
-        queriedTokenIds.push(tokenId);
+        if (tokenId !== undefined) queriedTokenIds.push(tokenId);
       } catch (err) {
         throw new Error(`Stub could not parse IDENTITY_URL request body: ${err}`);
       }
 
       if (tokenId !== undefined && OWNERS_MAP[tokenId] !== undefined) {
         return new Response(
-          JSON.stringify({ data: { vehicle: { tokenId, owner: OWNERS_MAP[tokenId] } } }),
+          JSON.stringify({
+            data: {
+              vehicle: {
+                owner: OWNERS_MAP[tokenId],
+                privileges: { nodes: [] },
+                // Every mapped vehicle is shared with this developer license.
+                sacds: { nodes: [{ grantee: CLIENT, expiresAt: futureIso() }] },
+              },
+            },
+          }),
           { status: 200, headers: { "Content-Type": "application/json" } },
         );
       }
@@ -73,7 +90,7 @@ beforeAll(async () => {
 
     // Pass everything else through (e.g. any other real-network calls)
     return originalFetch(input, init);
-  };
+  }) as typeof fetch;
 
   const baseAuthState: AuthState = { vehicleJwts: new Map() } as AuthState;
   httpServer = await startHttpServer({
@@ -87,6 +104,8 @@ beforeAll(async () => {
 
 afterAll(async () => {
   globalThis.fetch = originalFetch;
+  if (originalClientId === undefined) delete process.env.DIMO_CLIENT_ID;
+  else process.env.DIMO_CLIENT_ID = originalClientId;
   await httpServer.close();
   jwksServer.stop();
 });
