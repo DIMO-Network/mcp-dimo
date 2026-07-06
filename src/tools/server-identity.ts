@@ -1,5 +1,6 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from 'zod';
+import { getAddress } from 'viem';
 import {
   generateVehicleDataSharingUrl,
   VehicleDataSharingConfigSchema,
@@ -8,7 +9,7 @@ import {
 } from '../helpers/oauth.js';
 import type { AuthState, ServerIdentityInfo } from '../shared/types.js';
 import { getEnvConfig } from '../shared/config.js';
-import { vehiclesSharedWithAgent, currentUserVehiclesSharedWithAgent, allVehiclesSharedWithAgent } from '../helpers/identity-queries.js';
+import { vehiclesSharedWithAgent, currentUserVehiclesSharedWithAgent, allVehiclesSharedWithAgent, userQueryableVehiclesForLicense } from '../helpers/identity-queries.js';
 
 const DeveloperLicenseInfoSchema = z.object({});
 const LocalOAuthServerSchema = z.object({
@@ -19,10 +20,51 @@ const VehicleDataSharingUrlSchema = z.object({
   permissionTemplateId: z.number().optional().default(1),
 });
 
-export function registerServerIdentityTools(server: McpServer, authState: AuthState) {
+export function registerServerIdentityTools(
+  server: McpServer,
+  authState: AuthState,
+  opts: { includeOAuthTools: boolean } = { includeOAuthTools: true },
+) {
+
+  // Consumer mode advertises only a consumer-appropriate prompt: the dev/fleet
+  // "Genius" prompts below reference tools (lock/unlock, charging, minting,
+  // init_oauth) that are not registered in consumer mode.
+  if (authState.consumerMode) {
+    server.prompt(
+      "Vehicle Assistant",
+      "Get information about your DIMO vehicle data assistant and its capabilities",
+      async () => ({
+        description: "Your DIMO Vehicle Data Assistant",
+        messages: [
+          {
+            role: "assistant",
+            content: {
+              type: "text",
+              text: `I'm your DIMO vehicle data assistant. I can answer questions about the vehicles you've shared with this app using real telemetry.
+
+## What I can do
+- Check which of your vehicles are shared with this app (check_vehicle_access_status)
+- Query real-time and historical telemetry for a vehicle you own or have been granted access to
+- Summarize what data is available for a vehicle
+
+## How access works
+I can only access vehicles that (a) you own or have an active DIMO grant for, and (b) are shared with this app. If a vehicle isn't accessible, share it via the DIMO app first.
+
+## Data conventions
+- Always return data in your local timezone, not UTC, and use local units (PSI/mph for US, kPa/km/h for metric).
+- Telemetry queries always require a tokenId in the variables.
+
+## Response style
+Be concise and data-driven.`
+            }
+          }
+        ]
+      })
+    );
+  }
 
   // Prompt: About this vehicle data agent
-  server.prompt(
+  if (!authState.consumerMode) server.prompt(
     "Vehicle Genius",
     "Get information about Vehicle Genius and its capabilities as your personal vehicle assistant",
     async () => {
@@ -95,7 +137,7 @@ Remember, I'm using access of developer ${config.clientId}, so I can access any 
   );
 
   // Prompt: Fleet Manager About
-  server.prompt(
+  if (!authState.consumerMode) server.prompt(
     "Fleet Genius",
     "Get information about Vehicle Genius and its capabilities as your fleet management assistant",
     async () => {
@@ -178,6 +220,40 @@ Ready to help you optimize and manage your vehicle fleet with real telemetry dat
       try {
         const config = getEnvConfig();
 
+        // Consumer mode: report only the authenticated wallet's own shared vehicles.
+        if (authState.consumerMode && authState.userAddress) {
+          // identity-api's Address scalar is EIP-55 checksummed; normalize the
+          // lowercased wallet before using it as a filter. Lists vehicles the user
+          // owns OR is granted that are shared with this license — matching the
+          // grantee-aware access guard, so a co-driver isn't told "0 vehicles".
+          const userAddress = getAddress(authState.userAddress);
+          const yourVehicles = await userQueryableVehiclesForLicense(config.clientId, userAddress);
+          // Don't report an identity-api outage as "you have shared 0 vehicles".
+          if (yourVehicles.error) {
+            return {
+              isError: true,
+              content: [{
+                type: "text" as const,
+                text: `Could not determine your accessible vehicles right now: ${yourVehicles.error}. Please try again shortly.`
+              }]
+            };
+          }
+          return {
+            content: [{
+              type: "text" as const,
+              text: JSON.stringify({
+                clientId: config.clientId,
+                isUserLoggedIn: true,
+                totalOfYourVehiclesWithAccess: yourVehicles.totalVehiclesWithAccess,
+                vehicles: yourVehicles.vehicles,
+                message: yourVehicles.totalVehiclesWithAccess === 0
+                  ? `You are authenticated (wallet: ${authState.userAddress}) but I don't see any vehicles you own or have been granted that are shared with this app yet. Share a vehicle through the DIMO app to grant me access.`
+                  : `You are authenticated (wallet: ${authState.userAddress}) and can access ${yourVehicles.totalVehiclesWithAccess} vehicle(s) through this app.`,
+              }, null, 2)
+            }]
+          };
+        }
+
         const vehicleInfo = await vehiclesSharedWithAgent(config.clientId);
         let yourVehicleInfo;
         
@@ -259,22 +335,24 @@ Ready to help you optimize and manage your vehicle fleet with real telemetry dat
     }
   );
   // Local OAuth server tool
-  server.tool(
-    "init_oauth",
-    "Initialize OAuth flow with a temporary local HTTP server to automatically handle the callback. This starts a local server, opens the OAuth URL, and automatically completes the flow when the user authenticates.",
-    LocalOAuthServerSchema.shape,
-    async (args: z.infer<typeof LocalOAuthServerSchema>) => {
-      const { port } = args;
-      const config = getEnvConfig();
+  if (opts.includeOAuthTools) {
+    server.tool(
+      "init_oauth",
+      "Initialize OAuth flow with a temporary local HTTP server to automatically handle the callback. This starts a local server, opens the OAuth URL, and automatically completes the flow when the user authenticates.",
+      LocalOAuthServerSchema.shape,
+      async (args: z.infer<typeof LocalOAuthServerSchema>) => {
+        const { port } = args;
+        const config = getEnvConfig();
 
-      // Callback to handle successful token reception
-      const onTokenReceived = (token: StoredOAuthToken) => {
-        authState.userOAuthToken = token;
-      };
+        // Callback to handle successful token reception
+        const onTokenReceived = (token: StoredOAuthToken) => {
+          authState.userOAuthToken = token;
+        };
 
-      return initOAuthServer(port, config, onTokenReceived);
-    }
-  );
+        return initOAuthServer(port, config, onTokenReceived);
+      }
+    );
+  }
 
   // Vehicle data sharing URL tool
   server.tool(

@@ -1,13 +1,30 @@
 import type { AuthState } from './types.js';
 import { getEnvConfig } from './config.js';
 import { checkVehicleOwnership } from '../helpers/identity-queries.js';
-import { ensureVehicleJwt, getDeveloperJWT } from '../helpers/developer-jwt.js';
+import { ensureVehicleJwt, ensureDeveloperJwt } from '../helpers/developer-jwt.js';
+import { assertVehicleAccess } from './consumer-guard.js';
+
+function toolError(text: string) {
+  return { isError: true, content: [{ type: "text" as const, text }] };
+}
 
 /**
  * Common validation pattern for vehicle operations
  * Returns error response or null if validation passes
  */
 export async function validateVehicleOperation(authState: AuthState, tokenId: number) {
+  // Consumer mode: the single per-vehicle access chokepoint. Enforcing the guard
+  // here (rather than beside each tool) means every tool that already calls
+  // validateVehicleOperation is covered — no per-handler copy to forget.
+  if (authState.consumerMode && authState.userAddress) {
+    try {
+      await assertVehicleAccess(authState, tokenId, { clientId: getEnvConfig().clientId });
+      return null;
+    } catch (guardError) {
+      return toolError(guardError instanceof Error ? guardError.message : String(guardError));
+    }
+  }
+
   // Check user authentication
   if (!authState.userOAuthToken) {
     return {
@@ -44,13 +61,12 @@ export async function validateVehicleOperation(authState: AuthState, tokenId: nu
  */
 export async function getVehicleJwtWithValidation(authState: AuthState, tokenId: number, customErrorMessage?: string) {
   try {
-    // Check developer JWT first
-    if (!authState.developerJwt) {
-      authState.developerJwt = await getDeveloperJWT(authState.dimo!, {
-        clientId: getEnvConfig().clientId,
-        domain: getEnvConfig().domain!,
-        privateKey: getEnvConfig().privateKey!
-      });
+    // Ensure a valid developer JWT. Called unconditionally so an expired cached
+    // token is refreshed (ensureDeveloperJwt checks expiry + memoizes); the old
+    // truthy-only guard reused a stale token forever in a long-running server.
+    try {
+      await ensureDeveloperJwt(authState);
+    } catch (devJwtError) {
       return {
         error: {
           isError: true,
