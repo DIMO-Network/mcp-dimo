@@ -1,0 +1,510 @@
+# DIMO Identity API Full Schema
+# Endpoint: https://identity-api.dimo.zone/query
+# Generated via GraphQL introspection
+
+directive @defer(if: Boolean = true, label: String) on FRAGMENT_SPREAD | INLINE_FRAGMENT
+directive @goField(forceResolver: Boolean, name: String, omittable: Boolean) on INPUT_FIELD_DEFINITION | FIELD_DEFINITION
+
+"""A 20-byte Ethereum address, encoded as a checksummed hex string with 0x prefix."""
+scalar Address
+
+"""BigDecimal decimal floating-point number, per the General Decimal Arithmetic specification."""
+scalar BigDecimal
+
+"""An integer of arbitrary precision, decimal-encoded. Typically a uint256."""
+scalar BigInt
+
+"""An array of byte, encoded as a lowercase hex string with 0x prefix."""
+scalar Bytes
+
+"""A point in time, encoded per RFC-3999. Typically these will be in second precision, just like the blockchain, and in UTC."""
+scalar Time
+
+interface Node {
+  id: ID!
+}
+
+type Query {
+  node(id: ID!): Node
+  aftermarketDevice(by: AftermarketDeviceBy!): AftermarketDevice!
+  aftermarketDevices(first: Int, after: String, last: Int, before: String, filterBy: AftermarketDevicesFilter): AftermarketDeviceConnection!
+  connections(first: Int, after: String, last: Int, before: String): ConnectionConnection!
+  connection(by: ConnectionBy!): Connection!
+  dcn(by: DCNBy!): DCN!
+  dcns(first: Int, after: String, last: Int, before: String, filterBy: DCNFilter): DCNConnection!
+  developerLicenses(first: Int, after: String, last: Int, before: String, filterBy: DeveloperLicenseFilterBy): DeveloperLicenseConnection!
+  developerLicense(by: DeveloperLicenseBy!): DeveloperLicense!
+  deviceDefinition(by: DeviceDefinitionBy!): DeviceDefinition!
+  manufacturer(by: ManufacturerBy!): Manufacturer!
+  manufacturers: ManufacturerConnection!
+  rewards(user: Address!): UserRewards
+  stakes(first: Int, after: String, last: Int, before: String, filterBy: StakeFilterBy): StakeConnection!
+  syntheticDevice(by: SyntheticDeviceBy!): SyntheticDevice!
+  syntheticDevices(first: Int, after: String, last: Int, before: String, filterBy: SyntheticDevicesFilter): SyntheticDeviceConnection!
+  vehicle(tokenId: Int, tokenDID: String): Vehicle!
+  vehicles(first: Int, after: String, last: Int, before: String, filterBy: VehiclesFilter): VehicleConnection!
+}
+
+type AftermarketDevice implements Node {
+  id: ID!
+  tokenId: Int!
+  tokenDID: String!
+  manufacturer: Manufacturer!
+  address: Address!
+  owner: Address!
+  serial: String
+  imei: String
+  devEUI: String
+  hardwareRevision: String
+  mintedAt: Time!
+  claimedAt: Time
+  vehicle: Vehicle
+  beneficiary: Address!
+  name: String!
+  image: String!
+  earnings: AftermarketDeviceEarnings
+  pairedAt: Time
+}
+
+input AftermarketDeviceBy {
+  tokenId: Int
+  tokenDID: String
+  address: Address
+  serial: String
+  imei: String
+  devEUI: String
+}
+
+type AftermarketDeviceConnection {
+  totalCount: Int!
+  edges: [AftermarketDeviceEdge!]!
+  nodes: [AftermarketDevice!]!
+  pageInfo: PageInfo!
+}
+
+type AftermarketDeviceEarnings {
+  totalTokens: BigDecimal!
+  history(first: Int, after: String, last: Int, before: String): EarningsConnection!
+}
+
+type AftermarketDeviceEdge {
+  cursor: String!
+  node: AftermarketDevice!
+}
+
+input AftermarketDevicesFilter {
+  owner: Address
+  beneficiary: Address
+  manufacturerId: Int
+}
+
+type Connection {
+  name: String!
+  address: Address!
+  owner: Address!
+  tokenId: BigInt!
+  tokenDID: String!
+  mintedAt: Time!
+}
+
+input ConnectionBy {
+  name: String
+  address: Address
+  tokenId: BigInt
+  tokenDID: String
+}
+
+type ConnectionConnection {
+  totalCount: Int!
+  edges: [ConnectionEdge!]!
+  nodes: [Connection!]!
+  pageInfo: PageInfo!
+}
+
+type ConnectionEdge {
+  node: Connection!
+  cursor: String!
+}
+
+type DCN implements Node {
+  id: ID!
+  node: Bytes!
+  tokenId: BigInt!
+  tokenDID: String!
+  owner: Address!
+  expiresAt: Time
+  mintedAt: Time!
+  name: String
+  vehicle: Vehicle
+}
+
+input DCNBy {
+  node: Bytes
+  tokenDID: String
+  name: String
+}
+
+type DCNConnection {
+  totalCount: Int!
+  edges: [DCNEdge!]!
+  nodes: [DCN!]!
+  pageInfo: PageInfo!
+}
+
+type DCNEdge {
+  cursor: String!
+  node: DCN!
+}
+
+input DCNFilter {
+  owner: Address
+}
+
+type Definition {
+  id: String
+  make: String
+  model: String
+  year: Int
+}
+
+type DeveloperLicense {
+  tokenId: Int!
+  tokenDID: String!
+  owner: Address!
+  clientId: Address!
+  alias: String
+  mintedAt: Time!
+  signers(first: Int, after: String, last: Int, before: String): SignerConnection!
+  redirectURIs(first: Int, after: String, last: Int, before: String): RedirectURIConnection!
+}
+
+input DeveloperLicenseBy {
+  clientId: Address
+  alias: String
+  tokenId: Int
+  tokenDID: String
+}
+
+type DeveloperLicenseConnection {
+  totalCount: Int!
+  edges: [DeveloperLicenseEdge!]!
+  nodes: [DeveloperLicense!]!
+  pageInfo: PageInfo!
+}
+
+type DeveloperLicenseEdge {
+  node: DeveloperLicense!
+  cursor: String!
+}
+
+input DeveloperLicenseFilterBy {
+  signer: Address
+  owner: Address
+}
+
+type DeviceDefinition {
+  deviceDefinitionId: String!
+  legacyId: String
+  manufacturer: Manufacturer
+  model: String!
+  year: Int!
+  deviceType: String
+  imageURI: String
+  attributes: [DeviceDefinitionAttribute!]!
+}
+
+type DeviceDefinitionAttribute {
+  name: String!
+  value: String!
+}
+
+input DeviceDefinitionBy {
+  id: String!
+}
+
+type DeviceDefinitionConnection {
+  totalCount: Int!
+  edges: [DeviceDefinitionEdge!]!
+  nodes: [DeviceDefinition!]!
+  pageInfo: PageInfo!
+}
+
+type DeviceDefinitionEdge {
+  cursor: String!
+  node: DeviceDefinition!
+}
+
+input DeviceDefinitionFilter {
+  model: String
+  year: Int
+}
+
+type Earning {
+  week: Int!
+  beneficiary: Address!
+  connectionStreak: Int
+  streakTokens: BigDecimal!
+  aftermarketDevice: AftermarketDevice
+  aftermarketDeviceTokens: BigDecimal!
+  syntheticDevice: SyntheticDevice
+  syntheticDeviceTokens: BigDecimal!
+  vehicle: Vehicle
+  sentAt: Time!
+}
+
+type EarningsConnection {
+  totalCount: Int!
+  edges: [EarningsEdge!]!
+  nodes: [Earning!]!
+  pageInfo: PageInfo!
+}
+
+type EarningsEdge {
+  node: Earning!
+  cursor: String!
+}
+
+type Manufacturer implements Node {
+  id: ID!
+  tokenId: Int!
+  tokenDID: String!
+  name: String!
+  owner: Address!
+  tableId: Int
+  mintedAt: Time!
+  aftermarketDevices(first: Int, after: String, last: Int, before: String, filterBy: AftermarketDevicesFilter): AftermarketDeviceConnection!
+  deviceDefinitions(first: Int, after: String, last: Int, before: String, filterBy: DeviceDefinitionFilter): DeviceDefinitionConnection!
+}
+
+input ManufacturerBy {
+  name: String
+  tokenId: Int
+  slug: String
+  tokenDID: String
+}
+
+type ManufacturerConnection {
+  totalCount: Int!
+  edges: [ManufacturerEdge!]!
+  nodes: [Manufacturer!]!
+  pageInfo: PageInfo!
+}
+
+type ManufacturerEdge {
+  node: Manufacturer!
+  cursor: String!
+}
+
+type PageInfo {
+  startCursor: String
+  endCursor: String
+  hasPreviousPage: Boolean!
+  hasNextPage: Boolean!
+}
+
+type Privilege {
+  id: Int!
+  user: Address!
+  setAt: Time!
+  expiresAt: Time!
+}
+
+type PrivilegeEdge {
+  node: Privilege!
+  cursor: String!
+}
+
+input PrivilegeFilterBy {
+  user: Address
+  privilegeId: Int
+}
+
+type PrivilegesConnection {
+  totalCount: Int!
+  edges: [PrivilegeEdge!]!
+  nodes: [Privilege!]!
+  pageInfo: PageInfo!
+}
+
+type RedirectURI {
+  uri: String!
+  enabledAt: Time!
+}
+
+type RedirectURIConnection {
+  totalCount: Int!
+  edges: [RedirectURIEdge!]!
+  nodes: [RedirectURI!]!
+  pageInfo: PageInfo!
+}
+
+type RedirectURIEdge {
+  node: RedirectURI!
+  cursor: String!
+}
+
+type Sacd {
+  grantee: Address!
+  permissions: String!
+  source: String!
+  createdAt: Time!
+  expiresAt: Time!
+}
+
+type SacdConnection {
+  totalCount: Int!
+  edges: [SacdEdge!]!
+  nodes: [Sacd!]!
+  pageInfo: PageInfo!
+}
+
+type SacdEdge {
+  node: Sacd!
+  cursor: String!
+}
+
+type Signer {
+  address: Address!
+  enabledAt: Time!
+}
+
+type SignerConnection {
+  totalCount: Int!
+  edges: [SignerEdge!]!
+  nodes: [Signer!]!
+  pageInfo: PageInfo!
+}
+
+type SignerEdge {
+  node: Signer!
+  cursor: String!
+}
+
+type Stake {
+  tokenId: Int!
+  tokenDID: String!
+  owner: Address!
+  level: Int!
+  points: Int!
+  amount: BigDecimal!
+  stakedAt: Time!
+  endsAt: Time!
+  withdrawnAt: Time
+  vehicle: Vehicle
+}
+
+type StakeConnection {
+  totalCount: Int!
+  edges: [StakeEdge!]!
+  nodes: [Stake!]!
+  pageInfo: PageInfo!
+}
+
+type StakeEdge {
+  node: Stake!
+  cursor: String!
+}
+
+input StakeFilterBy {
+  owner: Address
+  attachable: Boolean
+}
+
+type StorageNode {
+  label: String!
+  address: Address!
+  owner: Address!
+  tokenId: BigInt!
+  uri: String!
+  tokenDID: String!
+  mintedAt: Time!
+}
+
+type SyntheticDevice implements Node {
+  id: ID!
+  name: String!
+  tokenId: Int!
+  tokenDID: String!
+  integrationId: Int! @deprecated(reason: "Use connection field")
+  address: Address!
+  mintedAt: Time!
+  vehicle: Vehicle!
+  connection: Connection!
+}
+
+input SyntheticDeviceBy {
+  tokenId: Int
+  tokenDID: String
+  address: Address
+}
+
+type SyntheticDeviceConnection {
+  totalCount: Int!
+  edges: [SyntheticDeviceEdge!]!
+  nodes: [SyntheticDevice!]!
+  pageInfo: PageInfo!
+}
+
+type SyntheticDeviceEdge {
+  cursor: String!
+  node: SyntheticDevice!
+}
+
+input SyntheticDevicesFilter {
+  owner: Address
+  integrationId: Int
+}
+
+type UserRewards {
+  totalTokens: BigDecimal!
+  history(first: Int, after: String, last: Int, before: String): EarningsConnection!
+}
+
+type Vehicle implements Node {
+  id: ID!
+  tokenId: Int!
+  tokenDID: String!
+  manufacturer: Manufacturer!
+  owner: Address!
+  mintedAt: Time!
+  aftermarketDevice: AftermarketDevice
+  privileges(first: Int, after: String, last: Int, before: String, filterBy: PrivilegeFilterBy): PrivilegesConnection!
+  sacds(first: Int, after: String, last: Int, before: String): SacdConnection!
+  syntheticDevice: SyntheticDevice
+  definition: Definition
+  dcn: DCN
+  name: String!
+  imageURI: String!
+  image: String! @deprecated(reason: "Use imageURI instead.")
+  earnings: VehicleEarnings
+  dataURI: String!
+  stake: Stake
+  storageNode: StorageNode
+}
+
+type VehicleConnection {
+  totalCount: Int!
+  edges: [VehicleEdge!]!
+  nodes: [Vehicle!]!
+  pageInfo: PageInfo!
+}
+
+type VehicleEarnings {
+  totalTokens: BigDecimal!
+  history(first: Int, after: String, last: Int, before: String): EarningsConnection!
+}
+
+type VehicleEdge {
+  node: Vehicle!
+  cursor: String!
+}
+
+input VehiclesFilter {
+  privileged: Address
+  owner: Address
+  make: String
+  model: String
+  year: Int
+  manufacturerTokenId: Int
+  deviceDefinitionId: String
+}

@@ -1,0 +1,1722 @@
+"""
+Directs the executor to defer this fragment when the `if` argument is true or undefined.
+"""
+directive @defer(
+  """Deferred when true or undefined."""
+  if: Boolean = true
+
+  """Unique name"""
+  label: String
+) on FRAGMENT_SPREAD | INLINE_FRAGMENT
+
+directive @goField(forceResolver: Boolean, name: String, omittable: Boolean) on INPUT_FIELD_DEFINITION | FIELD_DEFINITION
+
+directive @hasAggregation on INPUT_FIELD_DEFINITION | FIELD_DEFINITION
+
+directive @isSignal on INPUT_FIELD_DEFINITION | FIELD_DEFINITION
+
+directive @requiresAllOfPrivileges(privileges: [Privilege!]!) on FIELD_DEFINITION | OBJECT | INTERFACE | SCALAR | ENUM
+
+directive @requiresManufacturerToken on FIELD_DEFINITION
+
+directive @requiresOneOfPrivilege(privileges: [Privilege!]!) on FIELD_DEFINITION | OBJECT | INTERFACE | SCALAR | ENUM
+
+directive @requiresVehicleToken on FIELD_DEFINITION
+
+"""
+A 20-byte Ethereum address, encoded as a checksummed hex string with 0x prefix.
+"""
+scalar Address
+
+"""
+The AftermarketDeviceBy input is used to specify a unique aftermarket device to query for last active status.
+"""
+input AftermarketDeviceBy {
+  tokenId: Int
+  address: Address
+  serial: String
+}
+
+type Attestation {
+  """id is the id of the attestation."""
+  id: String!
+
+  """vehicleTokenId is the token ID of the vehicle."""
+  vehicleTokenId: Int!
+
+  """time represents the time the attestation was made at."""
+  time: Time!
+
+  """attestation is the JSON-encoded attestation."""
+  attestation: String!
+
+  """type"""
+  type: String!
+
+  """source is the address that created and signed the attestation"""
+  source: Address!
+
+  """dataversion"""
+  dataVersion: String!
+
+  """producer of the attestation data"""
+  producer: String
+
+  """signature of the attestation data"""
+  signature: String!
+
+  """tags tags associated with the attestation."""
+  tags: [String!]
+}
+
+"""
+AttestationFilter holds the filter parameters for the attestation querys.
+"""
+input AttestationFilter {
+  """id is the id of the attestation."""
+  id: String
+
+  """The attesting party."""
+  source: Address
+
+  """Filter attestations by data version."""
+  dataVersion: String
+
+  """Filter attestations by source type."""
+  producer: String
+
+  """Filter attestations made prior to this timestamp."""
+  before: Time
+
+  """Filter attestations made after this timestamp."""
+  after: Time
+
+  """Limit attestations returned to this value. Defaults to 10."""
+  limit: Int
+
+  """Filter attestations by tags."""
+  tags: StringArrayFilter
+}
+
+type DataSummary {
+  """Total number of signals collected"""
+  numberOfSignals: Uint64!
+
+  """available signal names"""
+  availableSignals: [String!]!
+
+  """first seen timestamp"""
+  firstSeen: Time!
+
+  """last seen timestamp"""
+  lastSeen: Time!
+
+  """data summary of an individual signal"""
+  signalDataSummary: [signalDataSummary!]!
+}
+
+enum DetectionMechanism {
+  """
+  Ignition-based detection: Segments are identified by isIgnitionOn state transitions.
+  Most reliable for vehicles with proper ignition signal support.
+  """
+  ignitionDetection
+
+  """
+  Frequency analysis: Segments are detected by analyzing signal update patterns.
+  Uses pre-computed materialized view for optimal performance.
+  Ideal for real-time APIs and bulk queries.
+  """
+  frequencyAnalysis
+
+  """
+  Change point detection: Uses CUSUM algorithm to detect statistical regime changes.
+  Monitors cumulative deviation in signal frequency via materialized view.
+  Excellent noise resistance with 100% accuracy match to ignition baseline.
+  Best alternative when ignition signal is unavailable - same accuracy, same speed as frequency analysis.
+  """
+  changePointDetection
+}
+
+type DeviceActivity {
+  """
+  lastActive indicates the start of a 3 hour block during which the device was last active.
+  """
+  lastActive: Time
+}
+
+type Event {
+  """timestamp is the time the event occurred."""
+  timestamp: Time!
+
+  """name is the name of the event."""
+  name: String!
+
+  """source is the name of the source connection that created the event."""
+  source: String!
+
+  """durationNs is the duration of the event in nanoseconds."""
+  durationNs: Int!
+
+  """metadata is the metadata of the event."""
+  metadata: String
+}
+
+input EventFilter {
+  """name is the name of the event."""
+  name: StringValueFilter
+
+  """source is the name of the source connection that created the event."""
+  source: StringValueFilter
+
+  """
+  tags is the tags of the event.
+  available tags: behavior.harshAcceleration, behavior.harshBraking, behavior.harshCornering, safety.collision
+  """
+  tags: StringArrayFilter
+}
+
+input FilterLocation {
+  """Latitude in the range [-90, 90]."""
+  latitude: Float!
+
+  """Longitude in the range [-180, 180]."""
+  longitude: Float!
+}
+
+enum FloatAggregation {
+  AVG
+  MED
+  MAX
+  MIN
+  RAND
+  FIRST
+  LAST
+}
+
+input InCircleFilter {
+  """Center of the filter circle."""
+  center: FilterLocation!
+
+  """Radius of the circle around the center, in kilometers (km)."""
+  radius: Float!
+}
+
+type Location {
+  latitude: Float!
+  longitude: Float!
+  hdop: Float!
+}
+
+enum LocationAggregation {
+  AVG
+  RAND
+  FIRST
+  LAST
+}
+
+scalar Map
+
+type POMVC {
+  """vehicleTokenId is the token ID of the vehicle."""
+  vehicleTokenId: Int
+
+  """recordedBy is the entity that recorded the VIN."""
+  recordedBy: String
+
+  """vehicleContractAddress is the address of the vehicle contract."""
+  vehicleContractAddress: String
+
+  """validFrom is the time the VC is valid from."""
+  validFrom: Time
+
+  """rawVC is the raw VC JSON."""
+  rawVC: String!
+}
+
+enum Privilege {
+  VEHICLE_NON_LOCATION_DATA
+  VEHICLE_COMMANDS
+  VEHICLE_CURRENT_LOCATION
+  VEHICLE_ALL_TIME_LOCATION
+  VEHICLE_VIN_CREDENTIAL
+  VEHICLE_APPROXIMATE_LOCATION
+  MANUFACTURER_DEVICE_LAST_SEEN
+  VEHICLE_RAW_DATA
+}
+
+"""The root query type for the GraphQL schema."""
+type Query {
+  """
+  signals returns a collection of signals for a given token in a given time range.
+  """
+  signals(
+    tokenId: Int!
+
+    """
+    interval is a time span that used for aggregatting the data with.
+    A duration string is a sequence of decimal numbers, each with optional fraction and a unit suffix,
+    such as "300ms" or "2h45m". Valid time units are "ms", "s", "m", "h"
+    """
+    interval: String!
+    from: Time!
+    to: Time!
+    filter: SignalFilter
+  ): [SignalAggregations!]
+
+  """SignalsLatest returns the latest signals for a given token."""
+  signalsLatest(tokenId: Int!, filter: SignalFilter): SignalCollection
+
+  """
+  availableSignals returns a list of queryable signal names that have stored data for a given tokenId.
+  """
+  availableSignals(tokenId: Int!, filter: SignalFilter): [String!]
+
+  """data summary of all signals for a given tokenId"""
+  dataSummary(tokenId: Int!, filter: SignalFilter): DataSummary
+
+  """attestations returns all attestations for a given subject."""
+  attestations(
+    """The token ID of the vehicle."""
+    tokenId: Int
+
+    """The subject of the attestation."""
+    subject: String
+
+    """Filter attestations by metadata fields."""
+    filter: AttestationFilter
+  ): [Attestation]
+
+  """
+  DeviceActivity indicates when a given device last transmitted data. For privacy, ranges are used rather than exact timestamps.
+  
+  Required Privileges: MANUFACTURER_DEVICE_LAST_SEEN
+  """
+  deviceActivity(
+    """The token ID of the aftermarket device."""
+    by: AftermarketDeviceBy!
+  ): DeviceActivity
+
+  """
+  events returns a list of events for a given token in a given time range.
+  """
+  events(
+    """tokenId is the id of the token to get events for."""
+    tokenId: Int!
+
+    """from is the start time of the event."""
+    from: Time!
+
+    """to is the end time of the event."""
+    to: Time!
+
+    """filter is the filter to apply to the events."""
+    filter: EventFilter
+  ): [Event!]
+
+  """
+  Returns vehicle usage segments detected using the specified mechanism.
+  Maximum date range: 30 days.
+  
+  Detection mechanisms:
+  - ignitionDetection: Uses 'isIgnitionOn' signal with configurable debouncing
+  - frequencyAnalysis: Analyzes signal update frequency to detect activity periods
+  - sparseSampling: Samples 5-10% of signals for cost-effective detection
+  
+  Segment IDs are stable and consistent across queries as long as the segment start
+  is captured in the underlying data source.
+  """
+  segments(tokenId: Int!, from: Time!, to: Time!, mechanism: DetectionMechanism!, config: SegmentConfig): [Segment!]
+
+  """
+  vinVCLatest returns the latest VINVC data for a given token.
+  
+  Required Privileges: [VEHICLE_VIN_CREDENTIAL]
+  """
+  vinVCLatest(
+    """The token ID of the vehicle."""
+    tokenId: Int!
+  ): VINVC
+
+  """
+  pomVCLatest returns the latest POMVC data for a given token.
+  
+  Required Privileges: [VEHICLE_ALL_TIME_LOCATION]
+  """
+  pomVCLatest(
+    """The token ID of the vehicle."""
+    tokenId: Int!
+  ): POMVC
+}
+
+type Segment {
+  """Segment start timestamp (actual activity start transition)"""
+  startTime: Time!
+
+  """
+  Segment end timestamp (activity end after debounce period).
+  Null if segment is ongoing (extends beyond query range).
+  """
+  endTime: Time
+
+  """
+  Duration in seconds.
+  If ongoing: from start to query 'to' time.
+  If complete: from start to end.
+  """
+  durationSeconds: Int!
+
+  """
+  True if segment extends beyond query time range (last activity is ongoing).
+  """
+  isOngoing: Boolean!
+
+  """
+  True if segment started before query time range.
+  Indicates startTime may be approximate.
+  """
+  startedBeforeRange: Boolean!
+}
+
+input SegmentConfig {
+  """
+  Minimum idle time (seconds) before segment is considered ended.
+  For ignitionDetection: filters noise from brief ignition OFF events.
+  For frequencyAnalysis: maximum gap between active windows to merge.
+  Default: 300 (5 minutes), Min: 60, Max: 3600
+  """
+  minIdleSeconds: Int = 300
+
+  """
+  Minimum segment duration (seconds) to include in results.
+  Filters very short segments (testing, engine cycling).
+  Default: 240 (4 minutes), Min: 60, Max: 3600
+  """
+  minSegmentDurationSeconds: Int = 240
+
+  """
+  [frequencyAnalysis only] Minimum signal count per window for activity detection.
+  Higher values = more conservative (filters parked telemetry better).
+  Lower values = more sensitive (works for sparse signal vehicles).
+  Default: 10 (tuned to match ignition detection accuracy)
+  Min: 1, Max: 3600
+  """
+  signalCountThreshold: Int = 10
+}
+
+type SignalAggregations {
+  """Timestamp of the aggregated data."""
+  timestamp: Time!
+
+  """
+  Approximate Latitude of vehicle in WGS 84 geodetic coordinates, as measured at the position of GNSS receiver antenna.
+  Unit: 'degrees' Min: '-90' Max: '90'
+  Required Privileges: [VEHICLE_APPROXIMATE_LOCATION OR VEHICLE_ALL_TIME_LOCATION]
+  """
+  currentLocationApproximateLatitude(agg: FloatAggregation!): Float
+
+  """
+  Approximate Longitude of vehicle in WGS 84 geodetic coordinates, as measured at the position of GNSS receiver antenna.
+  Unit: 'degrees' Min: '-180' Max: '180'
+  Required Privileges: [VEHICLE_APPROXIMATE_LOCATION OR VEHICLE_ALL_TIME_LOCATION]
+  """
+  currentLocationApproximateLongitude(agg: FloatAggregation!): Float
+
+  """
+  Vehicle rotation rate along Z (vertical).
+  Unit: 'degrees/s'
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  angularVelocityYaw(agg: FloatAggregation!, filter: SignalFloatFilter): Float
+
+  """
+  Is item open or closed? True = Fully or partially open. False = Fully closed.
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  cabinDoorRow1DriverSideIsOpen(agg: FloatAggregation!, filter: SignalFloatFilter): Float
+
+  """
+  Is item open or closed? True = Fully or partially open. False = Fully closed.
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  cabinDoorRow1DriverSideWindowIsOpen(agg: FloatAggregation!, filter: SignalFloatFilter): Float
+
+  """
+  Is item open or closed? True = Fully or partially open. False = Fully closed.
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  cabinDoorRow1PassengerSideIsOpen(agg: FloatAggregation!, filter: SignalFloatFilter): Float
+
+  """
+  Is item open or closed? True = Fully or partially open. False = Fully closed.
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  cabinDoorRow1PassengerSideWindowIsOpen(agg: FloatAggregation!, filter: SignalFloatFilter): Float
+
+  """
+  Is item open or closed? True = Fully or partially open. False = Fully closed.
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  cabinDoorRow2DriverSideIsOpen(agg: FloatAggregation!, filter: SignalFloatFilter): Float
+
+  """
+  Is item open or closed? True = Fully or partially open. False = Fully closed.
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  cabinDoorRow2DriverSideWindowIsOpen(agg: FloatAggregation!, filter: SignalFloatFilter): Float
+
+  """
+  Is item open or closed? True = Fully or partially open. False = Fully closed.
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  cabinDoorRow2PassengerSideIsOpen(agg: FloatAggregation!, filter: SignalFloatFilter): Float
+
+  """
+  Is item open or closed? True = Fully or partially open. False = Fully closed.
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  cabinDoorRow2PassengerSideWindowIsOpen(agg: FloatAggregation!, filter: SignalFloatFilter): Float
+
+  """
+  Rotational speed of a vehicle's wheel.
+  Unit: 'km/h'
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  chassisAxleRow1WheelLeftSpeed(agg: FloatAggregation!, filter: SignalFloatFilter): Float
+
+  """
+  Tire pressure in kilo-Pascal.
+  Unit: 'kPa'
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  chassisAxleRow1WheelLeftTirePressure(agg: FloatAggregation!, filter: SignalFloatFilter): Float
+
+  """
+  Rotational speed of a vehicle's wheel.
+  Unit: 'km/h'
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  chassisAxleRow1WheelRightSpeed(agg: FloatAggregation!, filter: SignalFloatFilter): Float
+
+  """
+  Tire pressure in kilo-Pascal.
+  Unit: 'kPa'
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  chassisAxleRow1WheelRightTirePressure(agg: FloatAggregation!, filter: SignalFloatFilter): Float
+
+  """
+  Tire pressure in kilo-Pascal.
+  Unit: 'kPa'
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  chassisAxleRow2WheelLeftTirePressure(agg: FloatAggregation!, filter: SignalFloatFilter): Float
+
+  """
+  Tire pressure in kilo-Pascal.
+  Unit: 'kPa'
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  chassisAxleRow2WheelRightTirePressure(agg: FloatAggregation!, filter: SignalFloatFilter): Float
+
+  """
+  Current altitude relative to WGS 84 reference ellipsoid, as measured at the position of GNSS receiver antenna.
+  Unit: 'm'
+  Required Privileges: [VEHICLE_ALL_TIME_LOCATION]
+  """
+  currentLocationAltitude(agg: FloatAggregation!, filter: SignalFloatFilter): Float
+
+  """
+  Current location of the vehicle in WGS 84 coordinates.
+  Required Privileges: [VEHICLE_ALL_TIME_LOCATION]
+  """
+  currentLocationCoordinates(agg: LocationAggregation!, filter: SignalLocationFilter): Location
+
+  """
+  Current heading relative to geographic north. 0 = North, 90 = East, 180 = South, 270 = West.
+  Unit: 'degrees' Min: '0' Max: '360'
+  Required Privileges: [VEHICLE_ALL_TIME_LOCATION]
+  """
+  currentLocationHeading(agg: FloatAggregation!, filter: SignalFloatFilter): Float
+
+  """
+  Indicates if the latitude and longitude signals at the current timestamp have been redacted using a privacy zone.
+  Required Privileges: [VEHICLE_ALL_TIME_LOCATION]
+  """
+  currentLocationIsRedacted(agg: FloatAggregation!, filter: SignalFloatFilter): Float
+
+  """
+  Current latitude of vehicle in WGS 84 geodetic coordinates, as measured at the position of GNSS receiver antenna.
+  Unit: 'degrees' Min: '-90' Max: '90'
+  Required Privileges: [VEHICLE_ALL_TIME_LOCATION]
+  """
+  currentLocationLatitude(agg: FloatAggregation!, filter: SignalFloatFilter): Float
+
+  """
+  Current longitude of vehicle in WGS 84 geodetic coordinates, as measured at the position of GNSS receiver antenna.
+  Unit: 'degrees' Min: '-180' Max: '180'
+  Required Privileges: [VEHICLE_ALL_TIME_LOCATION]
+  """
+  currentLocationLongitude(agg: FloatAggregation!, filter: SignalFloatFilter): Float
+
+  """
+  Horizontal dilution of precision of GPS
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  dimoAftermarketHDOP(agg: FloatAggregation!, filter: SignalFloatFilter): Float
+
+  """
+  Number of sync satellites for GPS
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  dimoAftermarketNSAT(agg: FloatAggregation!, filter: SignalFloatFilter): Float
+
+  """
+  Service Set Identifier for the wifi.
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  dimoAftermarketSSID(agg: StringAggregation!): String
+
+  """
+  Indicate the current WPA state for the device's wifi, e.g. "CONNECTED", "SCANNING", "DISCONNECTED"
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  dimoAftermarketWPAState(agg: StringAggregation!): String
+
+  """
+  Air temperature outside the vehicle.
+  Unit: 'celsius'
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  exteriorAirTemperature(agg: FloatAggregation!, filter: SignalFloatFilter): Float
+
+  """
+  Vehicle ignition status. False - off, True - on.
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  isIgnitionOn(agg: FloatAggregation!, filter: SignalFloatFilter): Float
+
+  """
+  Current Voltage of the low voltage battery.
+  Unit: 'V'
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  lowVoltageBatteryCurrentVoltage(agg: FloatAggregation!, filter: SignalFloatFilter): Float
+
+  """
+  PID 33 - Barometric pressure
+  Unit: 'kPa'
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  obdBarometricPressure(agg: FloatAggregation!, filter: SignalFloatFilter): Float
+
+  """
+  PID 2C - Commanded exhaust gas recirculation (EGR)
+  Unit: 'percent'
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  obdCommandedEGR(agg: FloatAggregation!, filter: SignalFloatFilter): Float
+
+  """
+  PID 2E - Commanded evaporative purge (EVAP) valve
+  Unit: 'percent'
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  obdCommandedEVAP(agg: FloatAggregation!, filter: SignalFloatFilter): Float
+
+  """
+  List of currently active DTCs formatted according OBD II (SAE-J2012DA_201812) standard ([P|C|B|U]XXXXX )
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  obdDTCList(agg: StringAggregation!): String
+
+  """
+  PID 31 - Distance traveled since codes cleared
+  Unit: 'km'
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  obdDistanceSinceDTCClear(agg: FloatAggregation!, filter: SignalFloatFilter): Float
+
+  """
+  PID 21 - Distance traveled with MIL on
+  Unit: 'km'
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  obdDistanceWithMIL(agg: FloatAggregation!, filter: SignalFloatFilter): Float
+
+  """
+  PID 04 - Engine load in percent - 0 = no load, 100 = full load
+  Unit: 'percent'
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  obdEngineLoad(agg: FloatAggregation!, filter: SignalFloatFilter): Float
+
+  """
+  PID 0A - Fuel pressure
+  Unit: 'kPa'
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  obdFuelPressure(agg: FloatAggregation!, filter: SignalFloatFilter): Float
+
+  """
+  PID 0F - Intake temperature
+  Unit: 'celsius'
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  obdIntakeTemp(agg: FloatAggregation!, filter: SignalFloatFilter): Float
+
+  """
+  Aftermarket device plugged in status. 1 = device plugged in, 0 = device unplugged.
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  obdIsPluggedIn(agg: FloatAggregation!, filter: SignalFloatFilter): Float
+
+  """
+  PID 07 - Long Term (learned) Fuel Trim - Bank 1 - negative percent leaner, positive percent richer
+  Unit: 'percent'
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  obdLongTermFuelTrim1(agg: FloatAggregation!, filter: SignalFloatFilter): Float
+
+  """
+  PID 0B - Intake manifold pressure
+  Unit: 'kPa'
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  obdMAP(agg: FloatAggregation!, filter: SignalFloatFilter): Float
+
+  """
+  PID 2x (byte CD) - Voltage for wide range/band oxygen sensor
+  Unit: 'V'
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  obdO2WRSensor1Voltage(agg: FloatAggregation!, filter: SignalFloatFilter): Float
+
+  """
+  PID 2x (byte CD) - Voltage for wide range/band oxygen sensor
+  Unit: 'V'
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  obdO2WRSensor2Voltage(agg: FloatAggregation!, filter: SignalFloatFilter): Float
+
+  """
+  PID 1F - Engine run time
+  Unit: 's'
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  obdRunTime(agg: FloatAggregation!, filter: SignalFloatFilter): Float
+
+  """
+  PID 06 - Short Term (immediate) Fuel Trim - Bank 1 - negative percent leaner, positive percent richer
+  Unit: 'percent'
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  obdShortTermFuelTrim1(agg: FloatAggregation!, filter: SignalFloatFilter): Float
+
+  """
+  Number of Diagnostic Trouble Codes (DTC)
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  obdStatusDTCCount(agg: FloatAggregation!, filter: SignalFloatFilter): Float
+
+  """
+  PID 30 - Number of warm-ups since codes cleared
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  obdWarmupsSinceDTCClear(agg: FloatAggregation!, filter: SignalFloatFilter): Float
+
+  """
+  Capacity in liters of the Diesel Exhaust Fluid Tank.
+  Unit: 'l'
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  powertrainCombustionEngineDieselExhaustFluidCapacity(agg: FloatAggregation!, filter: SignalFloatFilter): Float
+
+  """
+  Level of the Diesel Exhaust Fluid tank as percent of capacity. 0 = empty. 100 = full.
+  Unit: 'percent' Min: '0' Max: '100'
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  powertrainCombustionEngineDieselExhaustFluidLevel(agg: FloatAggregation!, filter: SignalFloatFilter): Float
+
+  """
+  Engine coolant temperature.
+  Unit: 'celsius'
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  powertrainCombustionEngineECT(agg: FloatAggregation!, filter: SignalFloatFilter): Float
+
+  """
+  Engine oil pressure.
+  Unit: 'kPa'
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  powertrainCombustionEngineEOP(agg: FloatAggregation!, filter: SignalFloatFilter): Float
+
+  """
+  Engine oil temperature.
+  Unit: 'celsius'
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  powertrainCombustionEngineEOT(agg: FloatAggregation!, filter: SignalFloatFilter): Float
+
+  """
+  Engine oil level.
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  powertrainCombustionEngineEngineOilLevel(agg: StringAggregation!): String
+
+  """
+  Engine oil level as a percentage.
+  Unit: 'percent' Min: '0' Max: '100'
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  powertrainCombustionEngineEngineOilRelativeLevel(agg: FloatAggregation!, filter: SignalFloatFilter): Float
+
+  """
+  Grams of air drawn into engine per second.
+  Unit: 'g/s'
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  powertrainCombustionEngineMAF(agg: FloatAggregation!, filter: SignalFloatFilter): Float
+
+  """
+  Engine speed measured as rotations per minute.
+  Unit: 'rpm'
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  powertrainCombustionEngineSpeed(agg: FloatAggregation!, filter: SignalFloatFilter): Float
+
+  """
+  Current throttle position.
+  Unit: 'percent' Max: '100'
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  powertrainCombustionEngineTPS(agg: FloatAggregation!, filter: SignalFloatFilter): Float
+
+  """
+  Current engine torque. Shall be reported as 0 during engine breaking.
+  Unit: 'Nm'
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  powertrainCombustionEngineTorque(agg: FloatAggregation!, filter: SignalFloatFilter): Float
+
+  """
+  Current available fuel in the fuel tank expressed in liters.
+  Unit: 'l'
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  powertrainFuelSystemAbsoluteLevel(agg: FloatAggregation!, filter: SignalFloatFilter): Float
+
+  """
+  Level in fuel tank as percent of capacity. 0 = empty. 100 = full.
+  Unit: 'percent' Min: '0' Max: '100'
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  powertrainFuelSystemRelativeLevel(agg: FloatAggregation!, filter: SignalFloatFilter): Float
+
+  """
+  High level information of fuel types supported
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  powertrainFuelSystemSupportedFuelTypes(agg: StringAggregation!): String
+
+  """
+  Remaining range in kilometers using all energy sources available in the vehicle.
+  Unit: 'km'
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  powertrainRange(agg: FloatAggregation!, filter: SignalFloatFilter): Float
+
+  """
+  Amount of charge added to the high voltage battery during the current charging session, expressed in kilowatt-hours.
+  Unit: 'kWh'
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  powertrainTractionBatteryChargingAddedEnergy(agg: FloatAggregation!, filter: SignalFloatFilter): Float
+
+  """
+  Current AC charging current (rms) at inlet. Negative if returning energy to grid. Used when per-phase numbers are unavailable.
+  Unit: 'A'
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  powertrainTractionBatteryChargingChargeCurrentAC(agg: FloatAggregation!, filter: SignalFloatFilter): Float
+
+  """
+  Target charge limit (state of charge) for battery.
+  Unit: 'percent' Min: '0' Max: '100'
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  powertrainTractionBatteryChargingChargeLimit(agg: FloatAggregation!, filter: SignalFloatFilter): Float
+
+  """
+  Current charging voltage at inlet. Used when the data source does not indicate the current type (AC or DC) in use.
+  Unit: 'V'
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  powertrainTractionBatteryChargingChargeVoltageUnknownType(agg: FloatAggregation!, filter: SignalFloatFilter): Float
+
+  """
+  True if charging is ongoing. Charging is considered to be ongoing if energy is flowing from charger to vehicle.
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  powertrainTractionBatteryChargingIsCharging(agg: FloatAggregation!, filter: SignalFloatFilter): Float
+
+  """
+  Indicates if a charging cable is physically connected to the vehicle or not.
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  powertrainTractionBatteryChargingIsChargingCableConnected(agg: FloatAggregation!, filter: SignalFloatFilter): Float
+
+  """
+  Instantaneous charging power recorded during a charging event.
+  Unit: 'kW'
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  powertrainTractionBatteryChargingPower(agg: FloatAggregation!, filter: SignalFloatFilter): Float
+
+  """
+  Current electrical energy flowing in/out of battery. Positive = Energy flowing in to battery, e.g. during charging. Negative = Energy flowing out of battery, e.g. during driving.
+  Unit: 'W'
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  powertrainTractionBatteryCurrentPower(agg: FloatAggregation!, filter: SignalFloatFilter): Float
+
+  """
+  Current Voltage of the battery.
+  Unit: 'V'
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  powertrainTractionBatteryCurrentVoltage(agg: FloatAggregation!, filter: SignalFloatFilter): Float
+
+  """
+  Gross capacity of the battery.
+  Unit: 'kWh'
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  powertrainTractionBatteryGrossCapacity(agg: FloatAggregation!, filter: SignalFloatFilter): Float
+
+  """
+  Remaining range in kilometers using only battery.
+  Unit: 'km'
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  powertrainTractionBatteryRange(agg: FloatAggregation!, filter: SignalFloatFilter): Float
+
+  """
+  Physical state of charge of the high voltage battery, relative to net capacity. This is not necessarily the state of charge being displayed to the customer.
+  Unit: 'percent' Min: '0' Max: '100.0'
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  powertrainTractionBatteryStateOfChargeCurrent(agg: FloatAggregation!, filter: SignalFloatFilter): Float
+
+  """
+  Physical state of charge of high voltage battery expressed in kWh.
+  Unit: 'kWh'
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  powertrainTractionBatteryStateOfChargeCurrentEnergy(agg: FloatAggregation!, filter: SignalFloatFilter): Float
+
+  """
+  Calculated battery state of health at standard conditions.
+  Unit: 'percent' Min: '0' Max: '100'
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  powertrainTractionBatteryStateOfHealth(agg: FloatAggregation!, filter: SignalFloatFilter): Float
+
+  """
+  Current average temperature of the battery cells.
+  Unit: 'celsius'
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  powertrainTractionBatteryTemperatureAverage(agg: FloatAggregation!, filter: SignalFloatFilter): Float
+
+  """
+  The current gear. 0=Neutral, 1/2/..=Forward, -1/-2/..=Reverse.
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  powertrainTransmissionCurrentGear(agg: FloatAggregation!, filter: SignalFloatFilter): Float
+
+  """
+  The current gearbox temperature.
+  Unit: 'celsius'
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  powertrainTransmissionTemperature(agg: FloatAggregation!, filter: SignalFloatFilter): Float
+
+  """
+  Odometer reading, total distance travelled during the lifetime of the transmission.
+  Unit: 'km'
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  powertrainTransmissionTravelledDistance(agg: FloatAggregation!, filter: SignalFloatFilter): Float
+
+  """
+  Defines the powertrain type of the vehicle.
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  powertrainType(agg: StringAggregation!): String
+
+  """
+  Remaining distance to service (of any kind). Negative values indicate service overdue.
+  Unit: 'km'
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  serviceDistanceToService(agg: FloatAggregation!, filter: SignalFloatFilter): Float
+
+  """
+  Vehicle speed.
+  Unit: 'km/h'
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  speed(agg: FloatAggregation!, filter: SignalFloatFilter): Float
+}
+
+type SignalCollection {
+  """The last time any signal was seen matching the filter."""
+  lastSeen: Time
+
+  """
+  Approximate Latitude of vehicle in WGS 84 geodetic coordinates.
+  This returned location is the center of the h3 cell with resolution 6 that the location is in.
+  More Info on H3: https://h3geo.org/
+  Unit: 'degrees' Min: '-90' Max: '90'
+  Required Privileges: [VEHICLE_APPROXIMATE_LOCATION OR VEHICLE_ALL_TIME_LOCATION]
+  """
+  currentLocationApproximateLatitude: SignalFloat
+
+  """
+  Approximate Longitude of vehicle in WGS 84 geodetic coordinates.
+  This returned location is the center of the h3 cell with resolution 6 that the location is in.
+  More Info on H3: https://h3geo.org/
+  Unit: 'degrees' Min: '-180' Max: '180'
+  Required Privileges: [VEHICLE_APPROXIMATE_LOCATION OR VEHICLE_ALL_TIME_LOCATION]
+  """
+  currentLocationApproximateLongitude: SignalFloat
+
+  """
+  Vehicle rotation rate along Z (vertical).
+  Unit: 'degrees/s'
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  angularVelocityYaw: SignalFloat
+
+  """
+  Is item open or closed? True = Fully or partially open. False = Fully closed.
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  cabinDoorRow1DriverSideIsOpen: SignalFloat
+
+  """
+  Is item open or closed? True = Fully or partially open. False = Fully closed.
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  cabinDoorRow1DriverSideWindowIsOpen: SignalFloat
+
+  """
+  Is item open or closed? True = Fully or partially open. False = Fully closed.
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  cabinDoorRow1PassengerSideIsOpen: SignalFloat
+
+  """
+  Is item open or closed? True = Fully or partially open. False = Fully closed.
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  cabinDoorRow1PassengerSideWindowIsOpen: SignalFloat
+
+  """
+  Is item open or closed? True = Fully or partially open. False = Fully closed.
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  cabinDoorRow2DriverSideIsOpen: SignalFloat
+
+  """
+  Is item open or closed? True = Fully or partially open. False = Fully closed.
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  cabinDoorRow2DriverSideWindowIsOpen: SignalFloat
+
+  """
+  Is item open or closed? True = Fully or partially open. False = Fully closed.
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  cabinDoorRow2PassengerSideIsOpen: SignalFloat
+
+  """
+  Is item open or closed? True = Fully or partially open. False = Fully closed.
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  cabinDoorRow2PassengerSideWindowIsOpen: SignalFloat
+
+  """
+  Rotational speed of a vehicle's wheel.
+  Unit: 'km/h'
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  chassisAxleRow1WheelLeftSpeed: SignalFloat
+
+  """
+  Tire pressure in kilo-Pascal.
+  Unit: 'kPa'
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  chassisAxleRow1WheelLeftTirePressure: SignalFloat
+
+  """
+  Rotational speed of a vehicle's wheel.
+  Unit: 'km/h'
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  chassisAxleRow1WheelRightSpeed: SignalFloat
+
+  """
+  Tire pressure in kilo-Pascal.
+  Unit: 'kPa'
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  chassisAxleRow1WheelRightTirePressure: SignalFloat
+
+  """
+  Tire pressure in kilo-Pascal.
+  Unit: 'kPa'
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  chassisAxleRow2WheelLeftTirePressure: SignalFloat
+
+  """
+  Tire pressure in kilo-Pascal.
+  Unit: 'kPa'
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  chassisAxleRow2WheelRightTirePressure: SignalFloat
+
+  """
+  Current altitude relative to WGS 84 reference ellipsoid, as measured at the position of GNSS receiver antenna.
+  Unit: 'm'
+  Required Privileges: [VEHICLE_ALL_TIME_LOCATION]
+  """
+  currentLocationAltitude: SignalFloat
+
+  """
+  Current location of the vehicle in WGS 84 coordinates.
+  Required Privileges: [VEHICLE_ALL_TIME_LOCATION]
+  """
+  currentLocationCoordinates: SignalLocation
+
+  """
+  Current heading relative to geographic north. 0 = North, 90 = East, 180 = South, 270 = West.
+  Unit: 'degrees' Min: '0' Max: '360'
+  Required Privileges: [VEHICLE_ALL_TIME_LOCATION]
+  """
+  currentLocationHeading: SignalFloat
+
+  """
+  Indicates if the latitude and longitude signals at the current timestamp have been redacted using a privacy zone.
+  Required Privileges: [VEHICLE_ALL_TIME_LOCATION]
+  """
+  currentLocationIsRedacted: SignalFloat
+
+  """
+  Current latitude of vehicle in WGS 84 geodetic coordinates, as measured at the position of GNSS receiver antenna.
+  Unit: 'degrees' Min: '-90' Max: '90'
+  Required Privileges: [VEHICLE_ALL_TIME_LOCATION]
+  """
+  currentLocationLatitude: SignalFloat
+
+  """
+  Current longitude of vehicle in WGS 84 geodetic coordinates, as measured at the position of GNSS receiver antenna.
+  Unit: 'degrees' Min: '-180' Max: '180'
+  Required Privileges: [VEHICLE_ALL_TIME_LOCATION]
+  """
+  currentLocationLongitude: SignalFloat
+
+  """
+  Horizontal dilution of precision of GPS
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  dimoAftermarketHDOP: SignalFloat
+
+  """
+  Number of sync satellites for GPS
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  dimoAftermarketNSAT: SignalFloat
+
+  """
+  Service Set Identifier for the wifi.
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  dimoAftermarketSSID: SignalString
+
+  """
+  Indicate the current WPA state for the device's wifi, e.g. "CONNECTED", "SCANNING", "DISCONNECTED"
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  dimoAftermarketWPAState: SignalString
+
+  """
+  Air temperature outside the vehicle.
+  Unit: 'celsius'
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  exteriorAirTemperature: SignalFloat
+
+  """
+  Vehicle ignition status. False - off, True - on.
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  isIgnitionOn: SignalFloat
+
+  """
+  Current Voltage of the low voltage battery.
+  Unit: 'V'
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  lowVoltageBatteryCurrentVoltage: SignalFloat
+
+  """
+  PID 33 - Barometric pressure
+  Unit: 'kPa'
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  obdBarometricPressure: SignalFloat
+
+  """
+  PID 2C - Commanded exhaust gas recirculation (EGR)
+  Unit: 'percent'
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  obdCommandedEGR: SignalFloat
+
+  """
+  PID 2E - Commanded evaporative purge (EVAP) valve
+  Unit: 'percent'
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  obdCommandedEVAP: SignalFloat
+
+  """
+  List of currently active DTCs formatted according OBD II (SAE-J2012DA_201812) standard ([P|C|B|U]XXXXX )
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  obdDTCList: SignalString
+
+  """
+  PID 31 - Distance traveled since codes cleared
+  Unit: 'km'
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  obdDistanceSinceDTCClear: SignalFloat
+
+  """
+  PID 21 - Distance traveled with MIL on
+  Unit: 'km'
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  obdDistanceWithMIL: SignalFloat
+
+  """
+  PID 04 - Engine load in percent - 0 = no load, 100 = full load
+  Unit: 'percent'
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  obdEngineLoad: SignalFloat
+
+  """
+  PID 0A - Fuel pressure
+  Unit: 'kPa'
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  obdFuelPressure: SignalFloat
+
+  """
+  PID 0F - Intake temperature
+  Unit: 'celsius'
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  obdIntakeTemp: SignalFloat
+
+  """
+  Aftermarket device plugged in status. 1 = device plugged in, 0 = device unplugged.
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  obdIsPluggedIn: SignalFloat
+
+  """
+  PID 07 - Long Term (learned) Fuel Trim - Bank 1 - negative percent leaner, positive percent richer
+  Unit: 'percent'
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  obdLongTermFuelTrim1: SignalFloat
+
+  """
+  PID 0B - Intake manifold pressure
+  Unit: 'kPa'
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  obdMAP: SignalFloat
+
+  """
+  PID 2x (byte CD) - Voltage for wide range/band oxygen sensor
+  Unit: 'V'
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  obdO2WRSensor1Voltage: SignalFloat
+
+  """
+  PID 2x (byte CD) - Voltage for wide range/band oxygen sensor
+  Unit: 'V'
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  obdO2WRSensor2Voltage: SignalFloat
+
+  """
+  PID 1F - Engine run time
+  Unit: 's'
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  obdRunTime: SignalFloat
+
+  """
+  PID 06 - Short Term (immediate) Fuel Trim - Bank 1 - negative percent leaner, positive percent richer
+  Unit: 'percent'
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  obdShortTermFuelTrim1: SignalFloat
+
+  """
+  Number of Diagnostic Trouble Codes (DTC)
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  obdStatusDTCCount: SignalFloat
+
+  """
+  PID 30 - Number of warm-ups since codes cleared
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  obdWarmupsSinceDTCClear: SignalFloat
+
+  """
+  Capacity in liters of the Diesel Exhaust Fluid Tank.
+  Unit: 'l'
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  powertrainCombustionEngineDieselExhaustFluidCapacity: SignalFloat
+
+  """
+  Level of the Diesel Exhaust Fluid tank as percent of capacity. 0 = empty. 100 = full.
+  Unit: 'percent' Min: '0' Max: '100'
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  powertrainCombustionEngineDieselExhaustFluidLevel: SignalFloat
+
+  """
+  Engine coolant temperature.
+  Unit: 'celsius'
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  powertrainCombustionEngineECT: SignalFloat
+
+  """
+  Engine oil pressure.
+  Unit: 'kPa'
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  powertrainCombustionEngineEOP: SignalFloat
+
+  """
+  Engine oil temperature.
+  Unit: 'celsius'
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  powertrainCombustionEngineEOT: SignalFloat
+
+  """
+  Engine oil level.
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  powertrainCombustionEngineEngineOilLevel: SignalString
+
+  """
+  Engine oil level as a percentage.
+  Unit: 'percent' Min: '0' Max: '100'
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  powertrainCombustionEngineEngineOilRelativeLevel: SignalFloat
+
+  """
+  Grams of air drawn into engine per second.
+  Unit: 'g/s'
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  powertrainCombustionEngineMAF: SignalFloat
+
+  """
+  Engine speed measured as rotations per minute.
+  Unit: 'rpm'
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  powertrainCombustionEngineSpeed: SignalFloat
+
+  """
+  Current throttle position.
+  Unit: 'percent' Max: '100'
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  powertrainCombustionEngineTPS: SignalFloat
+
+  """
+  Current engine torque. Shall be reported as 0 during engine breaking.
+  Unit: 'Nm'
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  powertrainCombustionEngineTorque: SignalFloat
+
+  """
+  Current available fuel in the fuel tank expressed in liters.
+  Unit: 'l'
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  powertrainFuelSystemAbsoluteLevel: SignalFloat
+
+  """
+  Level in fuel tank as percent of capacity. 0 = empty. 100 = full.
+  Unit: 'percent' Min: '0' Max: '100'
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  powertrainFuelSystemRelativeLevel: SignalFloat
+
+  """
+  High level information of fuel types supported
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  powertrainFuelSystemSupportedFuelTypes: SignalString
+
+  """
+  Remaining range in kilometers using all energy sources available in the vehicle.
+  Unit: 'km'
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  powertrainRange: SignalFloat
+
+  """
+  Amount of charge added to the high voltage battery during the current charging session, expressed in kilowatt-hours.
+  Unit: 'kWh'
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  powertrainTractionBatteryChargingAddedEnergy: SignalFloat
+
+  """
+  Current AC charging current (rms) at inlet. Negative if returning energy to grid. Used when per-phase numbers are unavailable.
+  Unit: 'A'
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  powertrainTractionBatteryChargingChargeCurrentAC: SignalFloat
+
+  """
+  Target charge limit (state of charge) for battery.
+  Unit: 'percent' Min: '0' Max: '100'
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  powertrainTractionBatteryChargingChargeLimit: SignalFloat
+
+  """
+  Current charging voltage at inlet. Used when the data source does not indicate the current type (AC or DC) in use.
+  Unit: 'V'
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  powertrainTractionBatteryChargingChargeVoltageUnknownType: SignalFloat
+
+  """
+  True if charging is ongoing. Charging is considered to be ongoing if energy is flowing from charger to vehicle.
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  powertrainTractionBatteryChargingIsCharging: SignalFloat
+
+  """
+  Indicates if a charging cable is physically connected to the vehicle or not.
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  powertrainTractionBatteryChargingIsChargingCableConnected: SignalFloat
+
+  """
+  Instantaneous charging power recorded during a charging event.
+  Unit: 'kW'
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  powertrainTractionBatteryChargingPower: SignalFloat
+
+  """
+  Current electrical energy flowing in/out of battery. Positive = Energy flowing in to battery, e.g. during charging. Negative = Energy flowing out of battery, e.g. during driving.
+  Unit: 'W'
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  powertrainTractionBatteryCurrentPower: SignalFloat
+
+  """
+  Current Voltage of the battery.
+  Unit: 'V'
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  powertrainTractionBatteryCurrentVoltage: SignalFloat
+
+  """
+  Gross capacity of the battery.
+  Unit: 'kWh'
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  powertrainTractionBatteryGrossCapacity: SignalFloat
+
+  """
+  Remaining range in kilometers using only battery.
+  Unit: 'km'
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  powertrainTractionBatteryRange: SignalFloat
+
+  """
+  Physical state of charge of the high voltage battery, relative to net capacity. This is not necessarily the state of charge being displayed to the customer.
+  Unit: 'percent' Min: '0' Max: '100.0'
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  powertrainTractionBatteryStateOfChargeCurrent: SignalFloat
+
+  """
+  Physical state of charge of high voltage battery expressed in kWh.
+  Unit: 'kWh'
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  powertrainTractionBatteryStateOfChargeCurrentEnergy: SignalFloat
+
+  """
+  Calculated battery state of health at standard conditions.
+  Unit: 'percent' Min: '0' Max: '100'
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  powertrainTractionBatteryStateOfHealth: SignalFloat
+
+  """
+  Current average temperature of the battery cells.
+  Unit: 'celsius'
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  powertrainTractionBatteryTemperatureAverage: SignalFloat
+
+  """
+  The current gear. 0=Neutral, 1/2/..=Forward, -1/-2/..=Reverse.
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  powertrainTransmissionCurrentGear: SignalFloat
+
+  """
+  The current gearbox temperature.
+  Unit: 'celsius'
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  powertrainTransmissionTemperature: SignalFloat
+
+  """
+  Odometer reading, total distance travelled during the lifetime of the transmission.
+  Unit: 'km'
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  powertrainTransmissionTravelledDistance: SignalFloat
+
+  """
+  Defines the powertrain type of the vehicle.
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  powertrainType: SignalString
+
+  """
+  Remaining distance to service (of any kind). Negative values indicate service overdue.
+  Unit: 'km'
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  serviceDistanceToService: SignalFloat
+
+  """
+  Vehicle speed.
+  Unit: 'km/h'
+  Required Privileges: [VEHICLE_NON_LOCATION_DATA]
+  """
+  speed: SignalFloat
+}
+
+"""SignalFilter holds the filter parameters for the signal querys."""
+input SignalFilter {
+  """
+  Filter signals by source type.
+  available sources are: "autopi", "macaron", "ruptela", "smartcar", "tesla","compass"
+  """
+  source: String
+}
+
+type SignalFloat {
+  """timestamp of when this data was colllected"""
+  timestamp: Time!
+
+  """value of the signal"""
+  value: Float!
+}
+
+input SignalFloatFilter {
+  eq: Float
+  neq: Float
+  gt: Float
+  lt: Float
+  gte: Float
+  lte: Float
+  notIn: [Float!]
+  in: [Float!]
+  or: [SignalFloatFilter!]
+}
+
+type SignalLocation {
+  """timestamp of when this data was colllected"""
+  timestamp: Time!
+
+  """value of the signal"""
+  value: Location!
+}
+
+"""Filters that apply to locations."""
+input SignalLocationFilter {
+  """
+  Filter for locations within a polygon. The vertices should be ordered
+  clockwise or counterclockwise, and there must be at least 3.
+  
+  May produce inaccurate results around the poles and the antimeridian.
+  """
+  inPolygon: [FilterLocation!]
+
+  """
+  Filter for locations within a given distance of a given point. Distances
+  are computed using WGS 84, and points that are exactly a distance `radius`
+  from the `center` will be included.
+  """
+  inCircle: InCircleFilter
+}
+
+type SignalString {
+  """timestamp of when this data was colllected"""
+  timestamp: Time!
+
+  """value of the signal"""
+  value: String!
+}
+
+enum StringAggregation {
+  """Randomly select a value from the group."""
+  RAND
+
+  """Select the most frequently occurring value in the group."""
+  TOP
+
+  """Return a list of unique values in the group."""
+  UNIQUE
+
+  """Return value in group associated with the minimum time value."""
+  FIRST
+
+  """Return value in group associated with the maximum time value."""
+  LAST
+}
+
+"""Filters that apply to string arrays."""
+input StringArrayFilter {
+  """
+  containsAny array of strings containing any of the strings in the array
+  """
+  containsAny: [String!]
+
+  """
+  containsAll array of strings containing all of the strings in the array
+  """
+  containsAll: [String!]
+
+  """
+  notContainsAny array of strings does not contain any of the strings in the array
+  """
+  notContainsAny: [String!]
+
+  """
+  notContainsAll array of strings does not contain all of the strings in the array
+  """
+  notContainsAll: [String!]
+
+  """or array of string array filters"""
+  or: [StringArrayFilter!]
+}
+
+"""Filters that apply to strings."""
+input StringValueFilter {
+  """eq string equal to the string"""
+  eq: String
+
+  """neq string not equal to the string"""
+  neq: String
+
+  """notIn array of strings not in the array"""
+  notIn: [String!]
+
+  """in array of strings in the array"""
+  in: [String!]
+
+  """or array of string value filters"""
+  or: [StringValueFilter!]
+}
+
+"""
+A point in time, encoded per RFC-3999. Typically these will be in second precision,
+just like the blockchain, and in UTC.
+"""
+scalar Time
+
+"""A 64-bit unsigned integer."""
+scalar Uint64
+
+type VINVC {
+  """vehicleTokenId is the token ID of the vehicle."""
+  vehicleTokenId: Int
+
+  """vin is the vehicle identification number."""
+  vin: String
+
+  """recordedBy is the entity that recorded the VIN."""
+  recordedBy: String
+
+  """The time the VIN was recorded."""
+  recordedAt: Time
+
+  """countryCode is the country code that the VIN belongs to."""
+  countryCode: String
+
+  """vehicleContractAddress is the address of the vehicle contract."""
+  vehicleContractAddress: String
+
+  """validFrom is the time the VC is valid from."""
+  validFrom: Time
+
+  """validTo is the time the VC is valid to."""
+  validTo: Time
+
+  """rawVC is the raw VC JSON."""
+  rawVC: String!
+}
+
+type signalDataSummary {
+  """signal name"""
+  name: String!
+
+  """number of this specific signal"""
+  numberOfSignals: Uint64!
+
+  """first seen timestamp"""
+  firstSeen: Time!
+
+  """last seen timestamp"""
+  lastSeen: Time!
+}
+

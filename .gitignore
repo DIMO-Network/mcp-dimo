@@ -178,3 +178,5 @@ dist/
 
 # GraphQL schema for debugging
 /schema.graphql
+
+CLAUDE.md

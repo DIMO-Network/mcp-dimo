@@ -19,6 +19,8 @@ const VehicleDataSharingUrlSchema = z.object({
   permissionTemplateId: z.number().optional().default(1),
 });
 
+const DeveloperJWTSchema = z.object({});
+
 export function registerServerIdentityTools(server: McpServer, authState: AuthState) {
 
   // Prompt: About this vehicle data agent
@@ -302,6 +304,52 @@ Ready to help you optimize and manage your vehicle fleet with real telemetry dat
           content: [{
             type: "text" as const,
             text: `Failed to generate vehicle data sharing URL: ${error instanceof Error ? error.message : String(error)}`
+          }]
+        };
+      }
+    }
+  );
+
+  // Developer JWT tool
+  server.tool(
+    "get_developer_jwt",
+    "Get the current developer JWT token for debugging or verification purposes. This tool returns the developer JWT that's being used for API authentication, including the Authorization header format. Useful for troubleshooting authentication issues or verifying JWT contents.",
+    DeveloperJWTSchema.shape,
+    async (args: z.infer<typeof DeveloperJWTSchema>) => {
+      try {
+        if (!authState.developerJwt) {
+          return {
+            isError: true,
+            content: [{
+              type: "text" as const,
+              text: "Developer JWT not available. The JWT may not be initialized or there may be configuration issues with the developer credentials."
+            }]
+          };
+        }
+
+        // Return JWT information (excluding sensitive data)
+        const jwtInfo = {
+          hasJWT: true,
+          hasAuthorizationHeader: !!authState.developerJwt.headers?.Authorization,
+          authorizationHeaderFormat: authState.developerJwt.headers?.Authorization ? 
+            `${authState.developerJwt.headers.Authorization.substring(0, 20)}...` : 
+            null,
+          jwtKeys: Object.keys(authState.developerJwt).filter(key => key !== 'headers'),
+          timestamp: new Date().toISOString()
+        };
+
+        return {
+          content: [{
+            type: "text" as const,
+            text: JSON.stringify(jwtInfo, null, 2)
+          }]
+        };
+      } catch (error) {
+        return {
+          isError: true,
+          content: [{
+            type: "text" as const,
+            text: `Failed to get developer JWT: ${error instanceof Error ? error.message : String(error)}`
           }]
         };
       }
