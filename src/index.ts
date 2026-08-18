@@ -59,7 +59,6 @@ async function main() {
       domain: config.domain!,
       privateKey: config.privateKey!
     });
-    console.error(JSON.stringify(authState.developerJwt));
     console.error(JSON.stringify({
       level: "info",
       event: "dimo_dev_jwt_success",
