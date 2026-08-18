@@ -51,3 +51,8 @@ export interface KernelSignerConfig {
 export const IDENTITY_URL = "https://identity-api.dimo.zone/query";
 export const TELEMETRY_URL = "https://telemetry-api.dimo.zone/query";
 export const DEVICES_API_URL = "https://devices-api.dimo.zone";
+export const FETCH_URL = "https://fetch-api.dimo.zone/query";
+
+// Vehicle NFT contract on Polygon, used to build ERC-721 DIDs for the Fetch API
+export const VEHICLE_NFT_ADDRESS = "0xbA5738a18d83D41847dfFbDC6101d37C69c9B0cF";
+export const POLYGON_CHAIN_ID = 137;

@@ -17,6 +17,7 @@ import { registerVehicleCommandTools } from './tools/vehicle-commands.js';
 import { registerUtilityTools } from './tools/utilities.js';
 import { registerAttestationTools } from './tools/attestations.js';
 import { registerVehicleMintingTools } from './tools/vehicle-minting.js';
+import { registerFetchDocumentTools } from './tools/fetch-documents.js';
 
 // Initialize auth state
 const authState: AuthState = {
@@ -58,6 +59,7 @@ async function main() {
       domain: config.domain!,
       privateKey: config.privateKey!
     });
+    console.error(JSON.stringify(authState.developerJwt));
     console.error(JSON.stringify({
       level: "info",
       event: "dimo_dev_jwt_success",
@@ -99,6 +101,7 @@ async function main() {
   registerUtilityTools(server, authState);
   registerAttestationTools(server, authState);
   registerVehicleMintingTools(server, authState);
+  registerFetchDocumentTools(server, authState);
   
   const transport = new StdioServerTransport();
   await server.connect(transport);
