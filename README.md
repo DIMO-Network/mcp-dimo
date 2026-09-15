@@ -61,6 +61,9 @@ FLEET_MODE=false
 
 # Optional - Custom login URL
 DIMO_LOGIN_BASE_URL=https://login.dimo.org
+
+# Optional - Brand shown on Login with DIMO (multi-brand licenses; omit for default brand)
+DIMO_BRAND_NAME="Fleet App"
 ```
 
 ### MCP Client Setup (Claude Desktop)
@@ -375,6 +378,7 @@ DIMO_PRIVATE_KEY=your_private_key_here      # Required for Developer JWT
 FLEET_MODE=false                            # Skip ownership checks when true
 DIMO_LOGIN_BASE_URL=https://login.dimo.org  # Custom login URL
 DIMO_ENTRY_STATE=LOGIN                      # OAuth entry state
+DIMO_BRAND_NAME="Fleet App"                 # Named brand for login/sharing URLs; omit for default brand
 
 # Vehicle Minting (Transactions SDK)
 DIMO_RPC_URL=https://polygon-rpc.com        # Blockchain RPC URL

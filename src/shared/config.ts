@@ -11,6 +11,8 @@ export function getEnvConfig() {
     clientId: env.DIMO_CLIENT_ID,
     loginBaseUrl: env.DIMO_LOGIN_BASE_URL || 'https://login.dimo.org',
     entryState: env.DIMO_ENTRY_STATE || 'LOGIN',
+    // Named brand for multi-brand developer licenses; omit to use the default brand
+    brandName: env.DIMO_BRAND_NAME,
     domain: env.DIMO_DOMAIN,
     privateKey: env.DIMO_PRIVATE_KEY,
     FLEET_MODE: env.FLEET_MODE === 'true',

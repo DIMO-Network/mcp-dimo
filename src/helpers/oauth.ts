@@ -6,7 +6,8 @@ export const VehicleDataSharingConfigSchema = z.object({
   domain: z.string(),
   permissionTemplateId: z.number().optional().default(1),
   entryState: z.string().default('LOGIN'),
-  loginBaseUrl: z.string().default('https://login.dimo.org')
+  loginBaseUrl: z.string().default('https://login.dimo.org'),
+  brandName: z.string().optional()
 });
 
 export type VehicleDataSharingConfig = z.infer<typeof VehicleDataSharingConfigSchema>;
@@ -41,7 +42,8 @@ export function generateLoginUrl(config: VehicleDataSharingConfig): string {
     redirectUri: config.domain,
     entryState: "LOGIN"
   });
-  
+  if (config.brandName) params.set('brandName', config.brandName);
+
   return `${config.loginBaseUrl}/?${params.toString()}`;
 }
 
@@ -57,7 +59,8 @@ export function generateVehicleDataSharingUrl(config: VehicleDataSharingConfig, 
     permissionTemplateId: templateId? templateId : config.permissionTemplateId.toString(),
     entryState: "VEHICLE_MANAGER"
   });
-  
+  if (config.brandName) params.set('brandName', config.brandName);
+
   return `${config.loginBaseUrl}/?${params.toString()}`;
 }
 
