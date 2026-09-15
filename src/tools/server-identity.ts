@@ -15,9 +15,7 @@ const LocalOAuthServerSchema = z.object({
   port: z.number().optional().default(3333)
 });
 
-const VehicleDataSharingUrlSchema = z.object({
-  permissionTemplateId: z.number().optional().default(1),
-});
+const VehicleDataSharingUrlSchema = z.object({});
 
 const DeveloperJWTSchema = z.object({});
 
@@ -281,13 +279,13 @@ Ready to help you optimize and manage your vehicle fleet with real telemetry dat
   // Vehicle data sharing URL tool
   server.tool(
     "generate_vehicle_data_sharing_url",
-    "Generate a URL for users to share their vehicle data with this developer license. This creates a DIMO login URL with specific parameters for data sharing permissions, including permission template ID and optional vehicle make filters. Users can visit this URL to authenticate and grant access to their vehicle data.",
+    "Generate a URL for users to share their vehicle data with this developer license. The URL requests every DIMO privilege: non-location and location history, commands, current and approximate location, VIN credentials, live data, and raw data (CloudEvents via the Fetch API). Users visit it to log in and choose which vehicles to share.",
     VehicleDataSharingUrlSchema.shape,
     async (args: z.infer<typeof VehicleDataSharingUrlSchema>) => {
       try {
         const config = getEnvConfig();
         const parsedConfig = VehicleDataSharingConfigSchema.parse(config);
-        const sharingUrl = generateVehicleDataSharingUrl(parsedConfig, args.permissionTemplateId?.toString());
+        const sharingUrl = generateVehicleDataSharingUrl(parsedConfig);
 
         return {
           content: [{

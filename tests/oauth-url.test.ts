@@ -33,3 +33,11 @@ describe("brandName on login URLs", () => {
     }
   });
 });
+
+describe("vehicle data sharing URL permissions", () => {
+  test("requests all 8 privileges including GetRawData, with no template", () => {
+    const url = new URL(generateVehicleDataSharingUrl(VehicleDataSharingConfigSchema.parse(base)));
+    expect(url.searchParams.get("permissions")).toBe("11111111");
+    expect(url.searchParams.has("permissionTemplateId")).toBe(false);
+  });
+});

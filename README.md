@@ -125,8 +125,7 @@ Starts a local server and opens OAuth URL for user authentication.
 #### `generate_vehicle_data_sharing_url`
 **Generate URL for users to share vehicle data with this developer license.**
 
-**Parameters:**
-- `permissionTemplateId` (optional): Permission template ID (default: 1)
+No parameters. Requests all 8 privileges (`permissions=11111111`), including `GetRawData` for CloudEvents via the Fetch API. Honors `DIMO_BRAND_NAME`.
 
 ### 📊 Vehicle Data & Schema
 

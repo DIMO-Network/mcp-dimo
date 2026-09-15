@@ -4,7 +4,6 @@ import { z } from 'zod';
 export const VehicleDataSharingConfigSchema = z.object({
   clientId: z.string(),
   domain: z.string(),
-  permissionTemplateId: z.number().optional().default(1),
   entryState: z.string().default('LOGIN'),
   loginBaseUrl: z.string().default('https://login.dimo.org'),
   brandName: z.string().optional()
@@ -47,16 +46,23 @@ export function generateLoginUrl(config: VehicleDataSharingConfig): string {
   return `${config.loginBaseUrl}/?${params.toString()}`;
 }
 
+// Login with DIMO permissions bitstring, one char per privilege in order:
+// GetNonLocationHistory, ExecuteCommands, GetCurrentLocation, GetLocationHistory,
+// GetVINCredential, GetLiveData, GetRawData (CloudEvents via Fetch API), GetApproximateLocation.
+// Sent instead of permissionTemplateId: template 1 omits GetRawData and GetApproximateLocation,
+// and dimo-login ignores `permissions` whenever a template is present.
+export const FULL_ACCESS_PERMISSIONS = '11111111';
+
 /**
- * Generate vehicle data sharing URL
+ * Generate vehicle data sharing URL requesting all privileges
  * @param config Vehicle data sharing configuration
  * @returns Vehicle data sharing URL
  */
-export function generateVehicleDataSharingUrl(config: VehicleDataSharingConfig, templateId?: string): string {
+export function generateVehicleDataSharingUrl(config: VehicleDataSharingConfig): string {
   const params = new URLSearchParams({
     clientId: config.clientId,
     redirectUri: config.domain,
-    permissionTemplateId: templateId? templateId : config.permissionTemplateId.toString(),
+    permissions: FULL_ACCESS_PERMISSIONS,
     entryState: "VEHICLE_MANAGER"
   });
   if (config.brandName) params.set('brandName', config.brandName);
