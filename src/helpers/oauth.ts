@@ -71,6 +71,25 @@ export function generateVehicleDataSharingUrl(config: VehicleDataSharingConfig):
 }
 
 /**
+ * Generate account document sharing URL
+ * ACCOUNT_MANAGER signs an account-level SACD granting privilege:GetRawData plus
+ * cloudevent agreements for dimo.document.driver.* and dimo.raw.driver.*, i.e. the
+ * user's driver's license and insurance card. It takes no permissions parameter.
+ * @param config Vehicle data sharing configuration
+ * @returns Account document sharing URL
+ */
+export function generateAccountDocumentSharingUrl(config: VehicleDataSharingConfig): string {
+  const params = new URLSearchParams({
+    clientId: config.clientId,
+    redirectUri: config.domain,
+    entryState: "ACCOUNT_MANAGER"
+  });
+  if (config.brandName) params.set('brandName', config.brandName);
+
+  return `${config.loginBaseUrl}/?${params.toString()}`;
+}
+
+/**
  * Parse OAuth callback URL for DIMO direct token response
  * @param callbackUrl The full callback URL with query parameters
  * @returns Object containing token, wallet address, email, or error information

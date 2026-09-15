@@ -82,6 +82,24 @@ const vcQueries = [
   },
 ];
 
+// ═══════════════════════════════════════════════════════════════
+// ACCOUNT DOCUMENT QUERIES (must stay in sync with src/tools/user-documents.ts)
+// ═══════════════════════════════════════════════════════════════
+const accountDocumentQueries = [
+  {
+    name: "list_user_document_types",
+    query: `query($did: String!, $includeDeleted: Boolean) { availableCloudEventTypes(did: $did, includeDeleted: $includeDeleted) { type count firstSeen lastSeen } }`,
+  },
+  {
+    name: "list_user_documents",
+    query: `query($did: String!, $limit: Int, $filter: CloudEventFilter, $includeDeleted: Boolean) { cloudEvents(did: $did, limit: $limit, filter: $filter, includeDeleted: $includeDeleted) { header { type source subject id time producer tags } data dataUrl } }`,
+  },
+  {
+    name: "get_user_document",
+    query: `query($did: String!, $filter: CloudEventFilter, $includeDeleted: Boolean) { latestCloudEvent(did: $did, filter: $filter, includeDeleted: $includeDeleted) { header { type source subject id time producer tags } data dataUrl } }`,
+  },
+];
+
 function validateQuery(
   schema: GraphQLSchema,
   queryName: string,
@@ -120,6 +138,19 @@ for (const { name, query } of toolQueries) {
 
 console.log("\n📋 VC / Attestation Queries (3):\n");
 for (const { name, query } of vcQueries) {
+  const result = validateQuery(schema, name, query);
+  if (result.valid) {
+    console.log(`  ✅ ${name}`);
+    passed++;
+  } else {
+    console.log(`  ❌ ${name}`);
+    result.errors.forEach((e) => console.log(`     └─ ${e}`));
+    failed++;
+  }
+}
+
+console.log("\n📋 Account Document Queries (3):\n");
+for (const { name, query } of accountDocumentQueries) {
   const result = validateQuery(schema, name, query);
   if (result.valid) {
     console.log(`  ✅ ${name}`);

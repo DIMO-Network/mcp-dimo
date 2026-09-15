@@ -127,6 +127,11 @@ Starts a local server and opens OAuth URL for user authentication.
 
 No parameters. Requests all 8 privileges (`permissions=11111111`), including `GetRawData` for CloudEvents via the Fetch API. Honors `DIMO_BRAND_NAME`.
 
+#### `generate_account_document_sharing_url`
+**Generate URL for users to share personal documents (driver's license, insurance card).**
+
+No parameters. Opens Login with DIMO at `entryState=ACCOUNT_MANAGER`, which signs an account-level SACD granting `privilege:GetRawData` plus `dimo.document.driver.*` / `dimo.raw.driver.*` cloudevent agreements on the user's account DID. Honors `DIMO_BRAND_NAME`.
+
 ### 📊 Vehicle Data & Schema
 
 #### `identity_introspect`
@@ -212,6 +217,32 @@ All vehicle commands require:
 
 **Parameters:**
 - `tokenId`: Vehicle token ID
+
+### 📄 Personal Documents
+
+Documents shared through `generate_account_document_sharing_url`. They live on the user's account DID (`did:ethr:137:<wallet>`) rather than on a vehicle, and are read with an account JWT from the Token Exchange API. Scans and PDFs come back as a presigned S3 URL in `dataUrl` instead of inline data.
+
+#### `list_user_document_types`
+**Summarize the document types stored for a user, with counts and first/last seen timestamps.**
+
+**Parameters:**
+- `walletAddress` (optional): Defaults to the logged-in user
+- `includeDeleted` (optional): Include tombstoned documents
+
+#### `list_user_documents`
+**List documents with their extracted JSON payloads.**
+
+**Parameters:**
+- `types` (optional): Document types to match, e.g. `["dimo.document.driver.license"]`
+- `limit` (optional): Max results (default: 10)
+- `walletAddress`, `includeDeleted` (optional)
+
+#### `get_user_document`
+**Get the latest version of one document by type.**
+
+**Parameters:**
+- `type` (required): e.g. `dimo.document.driver.license`
+- `walletAddress`, `includeDeleted` (optional)
 
 ### 🔧 Utilities
 

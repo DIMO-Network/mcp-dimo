@@ -2,6 +2,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from 'zod';
 import {
   generateVehicleDataSharingUrl,
+  generateAccountDocumentSharingUrl,
   VehicleDataSharingConfigSchema,
   initOAuthServer,
   type StoredOAuthToken
@@ -16,6 +17,8 @@ const LocalOAuthServerSchema = z.object({
 });
 
 const VehicleDataSharingUrlSchema = z.object({});
+
+const AccountDocumentSharingUrlSchema = z.object({});
 
 const DeveloperJWTSchema = z.object({});
 
@@ -302,6 +305,38 @@ Ready to help you optimize and manage your vehicle fleet with real telemetry dat
           content: [{
             type: "text" as const,
             text: `Failed to generate vehicle data sharing URL: ${error instanceof Error ? error.message : String(error)}`
+          }]
+        };
+      }
+    }
+  );
+
+  // Account document sharing URL tool
+  server.tool(
+    "generate_account_document_sharing_url",
+    "Generate a URL for users to share their personal documents -- driver's license and insurance card -- with this developer license. This is an account-level grant on the user's DIMO wallet, separate from vehicle sharing: it grants raw access to their dimo.document.driver.* and dimo.raw.driver.* CloudEvents. After the user allows it, read the documents with list_user_document_types, list_user_documents, and get_user_document.",
+    AccountDocumentSharingUrlSchema.shape,
+    async (args: z.infer<typeof AccountDocumentSharingUrlSchema>) => {
+      try {
+        const config = getEnvConfig();
+        const parsedConfig = VehicleDataSharingConfigSchema.parse(config);
+        const sharingUrl = generateAccountDocumentSharingUrl(parsedConfig);
+
+        return {
+          content: [{
+            type: "text" as const,
+            text: JSON.stringify({
+              url: sharingUrl,
+              instructions: "Share this URL with the user. After visiting it and allowing document sharing, their driver's license and insurance card become readable through this developer license.",
+            }, null, 2)
+          }]
+        };
+      } catch (error) {
+        return {
+          isError: true,
+          content: [{
+            type: "text" as const,
+            text: `Failed to generate account document sharing URL: ${error instanceof Error ? error.message : String(error)}`
           }]
         };
       }
