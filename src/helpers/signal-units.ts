@@ -43,6 +43,8 @@ async function signalUnits(): Promise<SignalUnits | undefined> {
   return cached.units;
 }
 
+const NOTHING: SelectionSetNode[] = [];
+
 interface QueryField {
   name: string;
   selections: SelectionSetNode[];
@@ -103,10 +105,18 @@ export function addUnits(units: SignalUnits, query: string, result: unknown): un
     return out;
   };
 
+  // Every row of a list selects the same fields: work them out once
+  const known = new Map<SelectionSetNode[], Map<string, QueryField>>();
+  const knownFieldsOf = (sets: SelectionSetNode[]) => {
+    const fields = known.get(sets) ?? fieldsOf(sets);
+    known.set(sets, fields);
+    return fields;
+  };
+
   const walk = (node: unknown, sets: SelectionSetNode[], signal: string): unknown => {
     if (Array.isArray(node)) return node.map((item) => walk(item, sets, signal));
     if (!node || typeof node !== "object") return node;
-    const fields = fieldsOf(sets);
+    const fields = knownFieldsOf(sets);
     const entries = Object.entries(node).map(([key, value]: [string, unknown]) => ({
       key,
       value,
@@ -134,13 +144,13 @@ export function addUnits(units: SignalUnits, query: string, result: unknown): un
         const own = isReading(entry) ? undefined : labelOf(name, value);
         out[key] = own ? { value, ...own } : value;
       } else {
-        out[key] = walk(value, fields.get(key)?.selections ?? [], name);
+        out[key] = walk(value, fields.get(key)?.selections ?? NOTHING, name);
       }
     }
     return out;
   };
   const { data, ...rest } = (result ?? {}) as { data?: unknown };
-  return data === undefined ? walk(result, [], "") : { data: walk(data, roots, ""), ...rest };
+  return data === undefined ? walk(result, NOTHING, "") : { data: walk(data, roots, ""), ...rest };
 }
 
 /** `payload` with units next to its readings, or with a note when the units can't be read. */

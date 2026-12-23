@@ -65,6 +65,14 @@ describe("addUnits", () => {
     expect(result).toEqual({ data: { signals: [{ name: "speed", value: 88, units: "km/h" }] } });
   });
 
+  test("stays quick for a long selection on many rows", () => {
+    const query = `{ signals { ${"name ".repeat(2000)} value } }`;
+    const rows = Array.from({ length: 5000 }, () => ({ name: "speed", value: 88 }));
+    const startedAt = performance.now();
+    addUnits(units, query, { data: { signals: rows } });
+    expect(performance.now() - startedAt).toBeLessThan(1000);
+  });
+
   test("does not guess units from the keys when it can't read the query", () => {
     const data = { signalsLatest: { speed: { value: 2100 } } };
     expect(addUnits(units, "{ speed: ", { data })).toEqual({ note: expect.stringContaining("units"), data });
