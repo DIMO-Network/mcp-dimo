@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
-import { inlineUnits, withUnits } from "../src/helpers/signal-units";
+import { addUnits, withUnits } from "../src/helpers/signal-units";
 
 const units = new Map([
   ["powertrainFuelSystemAbsoluteLevel", "l"],
@@ -7,11 +7,11 @@ const units = new Map([
   ["speed", "km/h"],
 ]);
 
-describe("inlineUnits", () => {
-  test("writes liters of fuel as liters", () => {
+describe("addUnits", () => {
+  test("says that liters of fuel are liters, and keeps the number", () => {
     const result = { data: { signalsLatest: { powertrainFuelSystemAbsoluteLevel: { value: 56, timestamp: "t" } } } };
-    expect(inlineUnits(units, "{ signalsLatest(tokenId: 1) { x } }", result)).toEqual({
-      data: { signalsLatest: { powertrainFuelSystemAbsoluteLevel: { value: "56 liters", timestamp: "t" } } },
+    expect(addUnits(units, "{ signalsLatest(tokenId: 1) { x } }", result)).toEqual({
+      data: { signalsLatest: { powertrainFuelSystemAbsoluteLevel: { value: 56, units: "liters", timestamp: "t" } } },
     });
   });
 
@@ -20,18 +20,18 @@ describe("inlineUnits", () => {
       signals: [{ speed_MAX: 88.123456, isIgnitionOn: 1 }],
       segments: [{ duration: 360, signals: [{ name: "speed", agg: "MAX", value: 64 }] }],
     };
-    expect(inlineUnits(units, "", result)).toEqual({
-      signals: [{ speed_MAX: "88.1235 km/h", isIgnitionOn: 1 }],
-      segments: [{ duration: "360 s", signals: [{ name: "speed", agg: "MAX", value: "64 km/h" }] }],
+    expect(addUnits(units, "", result)).toEqual({
+      signals: [{ speed_MAX: { value: 88.123456, units: "km/h" }, isIgnitionOn: 1 }],
+      segments: [{ duration: { value: 360, units: "s" }, signals: [{ name: "speed", agg: "MAX", value: 64, units: "km/h" }] }],
     });
   });
 
   test("gives an alias its own signal's unit, and is not misled by variables or reused aliases", () => {
     const alias = "query($speed: Int) { a { speed: powertrainCombustionEngineSpeed { value } } }";
-    expect(inlineUnits(units, alias, { speed: { value: 2100 } })).toEqual({ speed: { value: "2100 rpm" } });
-    expect(inlineUnits(units, "query($speed: Float) { a { speed } }", { speed: 88 })).toEqual({ speed: "88 km/h" });
+    expect(addUnits(units, alias, { speed: { value: 2100 } })).toEqual({ speed: { value: 2100, units: "rpm" } });
+    expect(addUnits(units, "query($speed: Float) { a { speed } }", { speed: 88 })).toEqual({ speed: { value: 88, units: "km/h" } });
     const reused = "{ a { x: speed } b { x: powertrainCombustionEngineSpeed } }";
-    expect(inlineUnits(units, reused, { a: { x: 5 } })).toEqual({ a: { x: 5 } });
+    expect(addUnits(units, reused, { a: { x: 5 } })).toEqual({ a: { x: 5 } });
   });
 });
 
@@ -51,6 +51,6 @@ describe("withUnits", () => {
       { name: "isIgnitionOn", description: "Ignition." },
     ];
     spy.mockImplementation((async () => Response.json({ data: { __type: { fields } } })) as unknown as typeof fetch);
-    expect(await withUnits(payload, "{ x }")).toEqual({ data: { signalsLatest: { speed: { value: "88 km/h" } } } });
+    expect(await withUnits(payload, "{ x }")).toEqual({ data: { signalsLatest: { speed: { value: 88, units: "km/h" } } } });
   });
 });

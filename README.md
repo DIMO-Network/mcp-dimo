@@ -176,7 +176,7 @@ No parameters. Opens Login with DIMO at `entryState=ACCOUNT_MANAGER`, which sign
 - `query`: GraphQL query string
 - `variables`: Query variables object (must include `tokenId`)
 
-Each reading comes with its unit from the live telemetry schema, as text: `"value": "56 liters"`.
+Each reading has its units from the live telemetry schema next to it: `"value": 56, "units": "liters"`. A reading that is a bare number in the query, such as a time series column, becomes `{"value": 56, "units": "liters"}`.
 
 **Example:**
 ```javascript

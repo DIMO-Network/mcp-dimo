@@ -30,20 +30,20 @@ async function fetchSignalUnits(): Promise<SignalUnits> {
 }
 
 /**
- * `result` with each reading's unit written on it ("56 liters"), so none can be read or quoted without it. Readings
- * are found by signal name: as a key (`speed`, `speed_MAX`), around a `value`, or in the `name` next to one. The
+ * `result` with `units` next to each value that has them. A value that stands alone (`speed_MAX: 88`) becomes
+ * `{ value, units }`. Readings are found by signal name: as a key, around a `value`, or in the `name` next to one. The
  * query's aliases stand for other names.
  */
-export function inlineUnits(units: SignalUnits, query: string, result: unknown): unknown {
+export function addUnits(units: SignalUnits, query: string, result: unknown): unknown {
   const aliases = new Map<string, string>();
   for (const [, alias, name] of query.matchAll(/(?<![$\w])([A-Za-z_]\w*)\s*:\s*([A-Za-z_]\w*)/g)) {
     // An alias that stands for two things says nothing about the unit
     aliases.set(alias!, aliases.has(alias!) && aliases.get(alias!) !== name ? "" : name!);
   }
   const nameOf = (key: string) => aliases.get(key) ?? key.replace(/_(AVG|MED|MAX|MIN|RAND|FIRST|LAST)$/, "");
-  const withUnit = (name: string, value: number) => {
+  const unitsOf = (name: string) => {
     const unit = name === "duration" ? "s" : units.get(name);
-    return unit ? `${Number(value.toFixed(4))} ${DISPLAY[unit] ?? unit}` : value;
+    return unit && (DISPLAY[unit] ?? unit);
   };
 
   const walk = (node: unknown, signal: string): unknown => {
@@ -51,19 +51,21 @@ export function inlineUnits(units: SignalUnits, query: string, result: unknown):
     if (!node || typeof node !== "object") return node;
     const rowName = (node as { name?: unknown }).name;
     return Object.fromEntries(
-      Object.entries(node).map(([key, value]: [string, unknown]) => {
+      Object.entries(node).flatMap(([key, value]: [string, unknown]): [string, unknown][] => {
         const name = nameOf(key);
-        if (typeof value !== "number") return [key, walk(value, name)];
+        if (typeof value !== "number") return [[key, walk(value, name)]];
         const isValue = name === "value" || name === "valueNumber";
-        return [key, withUnit(isValue ? (typeof rowName === "string" ? rowName : signal) : name, value)];
+        const valueUnits = unitsOf(isValue ? (typeof rowName === "string" ? rowName : signal) : name);
+        if (!valueUnits) return [[key, value]];
+        return isValue ? [[key, value], ["units", valueUnits]] : [[key, { value, units: valueUnits }]];
       }),
     );
   };
   return walk(result, "");
 }
 
-/** `payload` with units on its readings. The readings are returned as they are if the units can't be read. */
+/** `payload` with units next to its readings. The readings are returned as they are if the units can't be read. */
 export async function withUnits(payload: unknown, query: string): Promise<unknown> {
   const units = await fetchSignalUnits().catch(() => undefined);
-  return units ? inlineUnits(units, query, payload) : payload;
+  return units ? addUnits(units, query, payload) : payload;
 }
