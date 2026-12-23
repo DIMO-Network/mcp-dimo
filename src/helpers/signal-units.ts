@@ -1,6 +1,6 @@
 import { TELEMETRY_URL } from "../shared/types.js";
 
-const FUEL_LITERS = "powertrainFuelSystemAbsoluteLevel";
+const DISPLAY: Record<string, string> = { percent: "%", celsius: "°C", l: "liters", "l/h": "liters/h" };
 const CACHE_MS = 60 * 60 * 1000;
 const TIMEOUT_MS = 5_000;
 
@@ -22,51 +22,48 @@ async function fetchSignalUnits(): Promise<SignalUnits> {
   const units = new Map<string, string>();
   for (const { name, description } of data.__type.fields as { name: string; description: string | null }[]) {
     const unit = /Unit: '([^']+)'/.exec(description ?? "")?.[1];
-    if (unit) units.set(name, unit);
+    // Coordinates stay plain numbers, for tools that take them
+    if (unit && !/(Latitude|Longitude)$/.test(name)) units.set(name, unit);
   }
   cached = { units, expires: Date.now() + CACHE_MS };
   return units;
 }
 
 /**
- * Units for the bare numbers in a telemetry result: every signal the query, its variables or the result names, under
- * the alias its value comes back with too. Undefined when there are none.
+ * `result` with each reading's unit written on it ("56 liters"), so none can be read or quoted without it. Readings
+ * are found by signal name: as a key (`speed`, `speed_MAX`), around a `value`, or in the `name` next to one. The
+ * query's aliases stand for other names.
  */
-export function unitLegend(
-  units: SignalUnits,
-  query: string,
-  variables: unknown,
-  result: unknown,
-): Record<string, string> | undefined {
-  const noteOf = (name: string) => {
-    if (name === "duration") return "seconds";
-    if (name === FUEL_LITERS) return "liters, not a percentage of the tank";
-    return units.get(name);
+export function inlineUnits(units: SignalUnits, query: string, result: unknown): unknown {
+  const aliases = new Map<string, string>();
+  for (const [, alias, name] of query.matchAll(/(?<![$\w])([A-Za-z_]\w*)\s*:\s*([A-Za-z_]\w*)/g)) {
+    // An alias that stands for two things says nothing about the unit
+    aliases.set(alias!, aliases.has(alias!) && aliases.get(alias!) !== name ? "" : name!);
+  }
+  const nameOf = (key: string) => aliases.get(key) ?? key.replace(/_(AVG|MED|MAX|MIN|RAND|FIRST|LAST)$/, "");
+  const withUnit = (name: string, value: number) => {
+    const unit = name === "duration" ? "s" : units.get(name);
+    return unit ? `${Number(value.toFixed(4))} ${DISPLAY[unit] ?? unit}` : value;
   };
-  const legend = new Map<string, string>();
-  for (const text of [query, JSON.stringify(variables ?? {}), JSON.stringify(result ?? {})]) {
-    // Splits at underscores: a time series names its columns speed_MAX
-    for (const [name] of text.matchAll(/[A-Za-z][A-Za-z0-9]*/g)) {
-      const note = noteOf(name);
-      if (note) legend.set(name, note);
-    }
-  }
-  for (const [, alias, name] of query.matchAll(/([A-Za-z_]\w*)\s*:\s*([A-Za-z]\w*)/g)) {
-    const note = noteOf(name!);
-    if (note) legend.set(alias!, note);
-  }
-  return legend.size ? Object.fromEntries(legend) : undefined;
+
+  const walk = (node: unknown, signal: string): unknown => {
+    if (Array.isArray(node)) return node.map((item) => walk(item, signal));
+    if (!node || typeof node !== "object") return node;
+    const rowName = (node as { name?: unknown }).name;
+    return Object.fromEntries(
+      Object.entries(node).map(([key, value]: [string, unknown]) => {
+        const name = nameOf(key);
+        if (typeof value !== "number") return [key, walk(value, name)];
+        const isValue = name === "value" || name === "valueNumber";
+        return [key, withUnit(isValue ? (typeof rowName === "string" ? rowName : signal) : name, value)];
+      }),
+    );
+  };
+  return walk(result, "");
 }
 
-/** `payload` with the units of its readings ahead of it. The readings are returned even if the units can't be read. */
-export async function withUnits<T extends object>(
-  payload: T,
-  query: string,
-  variables: unknown,
-): Promise<T | ({ units: Record<string, string> } & T)> {
-  // Schema lookups name every signal but hold no readings
-  if (/\b__(schema|type)\b/.test(query)) return payload;
-  const signalUnits = await fetchSignalUnits().catch((): SignalUnits => new Map());
-  const units = unitLegend(signalUnits, query, variables, payload);
-  return units ? { units, ...payload } : payload;
+/** `payload` with units on its readings. The readings are returned as they are if the units can't be read. */
+export async function withUnits(payload: unknown, query: string): Promise<unknown> {
+  const units = await fetchSignalUnits().catch(() => undefined);
+  return units ? inlineUnits(units, query, payload) : payload;
 }

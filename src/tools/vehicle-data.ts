@@ -117,7 +117,7 @@ export function registerVehicleDataTools(server: McpServer, authState: AuthState
   // Telemetry API query tool
   server.tool(
     "telemetry_query",
-    "Query the DIMO Telemetry GraphQL API for real-time or historical vehicle data. **CRITICAL REQUIREMENTS: 1) You MUST call telemetry_introspect first to understand the schema structure, 2) The tokenId parameter is automatically included in GraphQL variables.** This tool fetches telemetry data (status, location, movement, VIN, attestations) for a specific vehicle. Requires vehicle to be shared with the developer license. Results start with `units` for the readings they hold; powertrainFuelSystemAbsoluteLevel is liters of fuel, not a percentage. `segments` are listed oldest first and `limit` keeps the oldest, so for the latest trips read the window to its end. A location of 0,0 means unknown.",
+    "Query the DIMO Telemetry GraphQL API for real-time or historical vehicle data. **CRITICAL REQUIREMENTS: 1) You MUST call telemetry_introspect first to understand the schema structure, 2) The tokenId parameter is automatically included in GraphQL variables.** This tool fetches telemetry data (status, location, movement, VIN, attestations) for a specific vehicle. Requires vehicle to be shared with the developer license. Each reading comes with its unit, like `56 liters`; one without a unit has none in the schema. `segments` are listed oldest first and `limit` keeps the oldest, so for the latest trips read the window to its end. A location of 0,0 means unknown.",
     TelemetryQuerySchema.shape,
     async (args: z.infer<typeof TelemetryQuerySchema>) => {
       // Validate vehicle operation (auth + ownership)
@@ -197,7 +197,7 @@ export function registerVehicleDataTools(server: McpServer, authState: AuthState
           content: [
             {
               type: "text" as const,
-              text: JSON.stringify(await withUnits(data, args.query, args.variables), null, 2),
+              text: JSON.stringify(await withUnits(data, args.query), null, 2),
             },
           ],
         };
@@ -210,7 +210,7 @@ export function registerVehicleDataTools(server: McpServer, authState: AuthState
   // Batch Telemetry API query tool
   server.tool(
     "batch_telemetry_query",
-    "Query multiple vehicles in parallel with the same GraphQL query. **CRITICAL REQUIREMENTS: 1) You MUST call telemetry_introspect first to understand the schema structure, 2) All specified vehicles must be shared with the developer license.** This tool executes the same query against multiple tokenIds simultaneously and returns combined results. Useful for fleet operations or comparing data across multiple vehicles. Results start with `units` for the readings they hold; powertrainFuelSystemAbsoluteLevel is liters of fuel, not a percentage. `segments` are listed oldest first and `limit` keeps the oldest, so for the latest trips read the window to its end. A location of 0,0 means unknown.",
+    "Query multiple vehicles in parallel with the same GraphQL query. **CRITICAL REQUIREMENTS: 1) You MUST call telemetry_introspect first to understand the schema structure, 2) All specified vehicles must be shared with the developer license.** This tool executes the same query against multiple tokenIds simultaneously and returns combined results. Useful for fleet operations or comparing data across multiple vehicles. Each reading comes with its unit, like `56 liters`; one without a unit has none in the schema. `segments` are listed oldest first and `limit` keeps the oldest, so for the latest trips read the window to its end. A location of 0,0 means unknown.",
     BatchTelemetryQuerySchema.shape,
     async (args: z.infer<typeof BatchTelemetryQuerySchema>) => {
       try {
@@ -356,7 +356,7 @@ export function registerVehicleDataTools(server: McpServer, authState: AuthState
           content: [
             {
               type: "text" as const,
-              text: JSON.stringify(await withUnits(combinedResult, args.query, args.variables), null, 2),
+              text: JSON.stringify(await withUnits(combinedResult, args.query), null, 2),
             },
           ],
         };
