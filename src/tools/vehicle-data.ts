@@ -342,6 +342,10 @@ export function registerVehicleDataTools(server: McpServer, authState: AuthState
           }
         });
 
+        for (const result of successfulResults) {
+          result.data = await withUnits(result.data, args.query);
+        }
+
         const combinedResult = {
           summary: {
             total: args.tokenIds.length,
@@ -356,7 +360,7 @@ export function registerVehicleDataTools(server: McpServer, authState: AuthState
           content: [
             {
               type: "text" as const,
-              text: JSON.stringify(await withUnits(combinedResult, args.query), null, 2),
+              text: JSON.stringify(combinedResult, null, 2),
             },
           ],
         };

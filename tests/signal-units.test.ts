@@ -48,12 +48,36 @@ describe("addUnits", () => {
     });
   });
 
-  test("reads the results of a batch query, fragments and renamed name and value fields", () => {
+  test("reads fragments and renamed name and value fields", () => {
     const query = "{ segments { signals { ...row } } } fragment row on SignalAggregationValue { n: name v: value }";
     const data = { data: { segments: [{ signals: [{ n: "speed", v: 64 }] }] } };
-    expect(addUnits(units, query, { summary: { total: 1 }, results: [{ tokenId: 1, data }] })).toEqual({
-      summary: { total: 1 },
-      results: [{ tokenId: 1, data: { data: { segments: [{ signals: [{ n: "speed", v: 64, units: "km/h" }] }] } } }],
+    expect(addUnits(units, query, data)).toEqual({
+      data: { segments: [{ signals: [{ n: "speed", v: 64, units: "km/h" }] }] },
+    });
+  });
+
+  test("stays quick for fragments that use each other many times over", () => {
+    const doubled = Array.from({ length: 24 }, (_, i) => `fragment f${i} on S { ...f${i + 1} ...f${i + 1} }`);
+    const query = `{ signals { ...f0 } } ${doubled.join(" ")} fragment f24 on S { name value }`;
+    const startedAt = performance.now();
+    const result = addUnits(units, query, { data: { signals: [{ name: "speed", value: 88 }] } });
+    expect(performance.now() - startedAt).toBeLessThan(1000);
+    expect(result).toEqual({ data: { signals: [{ name: "speed", value: 88, units: "km/h" }] } });
+  });
+
+  test("does not guess units from the keys when it can't read the query", () => {
+    const data = { signalsLatest: { speed: { value: 2100 } } };
+    expect(addUnits(units, "{ speed: ", { data })).toEqual({ note: expect.stringContaining("units"), data });
+  });
+
+  test("does not call a fraction of oil life a percentage", () => {
+    const oil = "powertrainCombustionEngineEngineOilRelativeLevel";
+    const withOil = new Map([[oil, "percent"]]);
+    expect(addUnits(withOil, "", { data: { [oil]: { value: 0.9 } } })).toEqual({
+      data: { [oil]: { value: 0.9, note: "unclear: a percentage or a fraction" } },
+    });
+    expect(addUnits(withOil, "", { data: { [oil]: { value: 90 } } })).toEqual({
+      data: { [oil]: { value: 90, units: "%" } },
     });
   });
 
@@ -77,6 +101,8 @@ describe("withUnits", () => {
   test("says that the units are missing when they were never read", async () => {
     spy.mockRejectedValue(new Error("down"));
     expect(await withUnits(payload, "{ x }")).toEqual({ note: expect.stringContaining("units"), ...payload });
+    expect(await withUnits(payload, "{ x }")).toEqual({ note: expect.stringContaining("units"), ...payload });
+    expect(spy).toHaveBeenCalledTimes(1);
   });
 
   test("reads the units from the schema, and keeps them when a later read fails", async () => {
@@ -86,6 +112,8 @@ describe("withUnits", () => {
     ];
     const expected = { data: { signalsLatest: { speed: { value: 88, units: "km/h" } } } };
     spy.mockImplementation((async () => Response.json({ data: { __type: { fields } } })) as unknown as typeof fetch);
+    // Past the wait after the failure above
+    setSystemTime(Date.now() + 2 * 60 * 1000);
     expect(await withUnits(payload, "{ x }")).toEqual(expected);
 
     spy.mockReset();

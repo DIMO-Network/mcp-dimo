@@ -2,13 +2,16 @@ import { type FragmentDefinitionNode, Kind, type SelectionSetNode, parse } from 
 import { TELEMETRY_URL } from "../shared/types.js";
 
 const DISPLAY: Record<string, string> = { percent: "%", celsius: "°C", l: "liters", "l/h": "liters/h" };
+const OIL_PERCENT = "powertrainCombustionEngineEngineOilRelativeLevel";
+const NO_UNITS = "The units of these values could not be read: look them up with telemetry_introspect.";
 const CACHE_MS = 60 * 60 * 1000;
 const RETRY_MS = 60 * 1000;
 const TIMEOUT_MS = 5_000;
 
 type SignalUnits = ReadonlyMap<string, string>;
 
-let cached: { units: SignalUnits; expires: number } | undefined;
+/** `units` stay undefined until the schema could be read once. */
+let cached: { units?: SignalUnits; expires: number } | undefined;
 
 /** Unit of every telemetry signal that has one, read from the live schema's descriptions ("Unit: 'km/h'"). */
 async function fetchSignalUnits(): Promise<SignalUnits> {
@@ -35,9 +38,9 @@ async function signalUnits(): Promise<SignalUnits | undefined> {
   try {
     cached = { units: await fetchSignalUnits(), expires: Date.now() + CACHE_MS };
   } catch {
-    if (cached) cached = { units: cached.units, expires: Date.now() + RETRY_MS };
+    cached = { units: cached?.units, expires: Date.now() + RETRY_MS };
   }
-  return cached?.units;
+  return cached.units;
 }
 
 interface QueryField {
@@ -45,17 +48,18 @@ interface QueryField {
   selections: SelectionSetNode[];
 }
 
-/** The parts of a GraphQL query that tell what a result's keys stand for; empty for text that isn't a query. */
+/** The parts of a GraphQL query that tell what a result's keys stand for; null when it can't be read. */
 function readQuery(query: string) {
   const roots: SelectionSetNode[] = [];
   const fragments = new Map<string, FragmentDefinitionNode>();
+  if (!query) return { roots, fragments };
   try {
     for (const definition of parse(query).definitions) {
       if (definition.kind === Kind.OPERATION_DEFINITION) roots.push(definition.selectionSet);
       if (definition.kind === Kind.FRAGMENT_DEFINITION) fragments.set(definition.name.value, definition);
     }
   } catch {
-    // Then the keys are read as they are
+    return null;
   }
   return { roots, fragments };
 }
@@ -63,17 +67,23 @@ function readQuery(query: string) {
 /**
  * `result` with `units` next to each value that has them. A value that stands alone (`speed_MAX: 88`) becomes
  * `{ value, units }`. Readings are found by signal name: as a key, around a `value`, or in the `name` next to one.
- * `query` tells which signal a renamed key stands for.
+ * `query` tells which signal a renamed key stands for. `result` is the API's whole response to it.
  */
 export function addUnits(units: SignalUnits, query: string, result: unknown): unknown {
-  const { roots, fragments } = readQuery(query);
-  const unitsOf = (name: string) => {
+  const read = readQuery(query);
+  // Guessing from the keys could give a renamed field another signal's units
+  if (!read) return { note: NO_UNITS, ...(result as object) };
+  const { roots, fragments } = read;
+  /** What to write next to a signal's `value`; undefined when it has no units. */
+  const labelOf = (name: string, value: number) => {
+    // Some devices send oil life as a fraction
+    if (name === OIL_PERCENT && value > 0 && value <= 1) return { note: "unclear: a percentage or a fraction" };
     const unit = name === "duration" ? "s" : units.get(name);
-    return unit && (DISPLAY[unit] ?? unit);
+    return unit ? { units: DISPLAY[unit] ?? unit } : undefined;
   };
 
-  /** The fields `sets` select, by the key each comes back under */
-  const fieldsOf = (sets: SelectionSetNode[], out = new Map<string, QueryField>(), open: string[] = []) => {
+  /** The fields `sets` select, by the key each comes back under. Each fragment is read once, however often it's used. */
+  const fieldsOf = (sets: SelectionSetNode[], out = new Map<string, QueryField>(), seen = new Set<string>()) => {
     for (const selection of sets.flatMap((set) => set.selections)) {
       if (selection.kind === Kind.FIELD) {
         const key = (selection.alias ?? selection.name).value;
@@ -81,11 +91,13 @@ export function addUnits(units: SignalUnits, query: string, result: unknown): un
         if (selection.selectionSet) field.selections.push(selection.selectionSet);
         out.set(key, field);
       } else if (selection.kind === Kind.INLINE_FRAGMENT) {
-        fieldsOf([selection.selectionSet], out, open);
+        fieldsOf([selection.selectionSet], out, seen);
       } else {
         const name = selection.name.value;
         const fragment = fragments.get(name);
-        if (fragment && !open.includes(name)) fieldsOf([fragment.selectionSet], out, [...open, name]);
+        if (!fragment || seen.has(name)) continue;
+        seen.add(name);
+        fieldsOf([fragment.selectionSet], out, seen);
       }
     }
     return out;
@@ -102,35 +114,38 @@ export function addUnits(units: SignalUnits, query: string, result: unknown): un
     }));
     const valueOf = (name: string) => entries.find((entry) => entry.name === name)?.value;
 
-    const reading = entries.find((e) => (e.name === "value" || e.name === "valueNumber") && typeof e.value === "number");
+    const isReading = ({ name, value }: { name: string; value: unknown }) =>
+      (name === "value" || name === "valueNumber") && typeof value === "number";
+    const reading = entries.find(isReading);
     const rowName = valueOf("name");
     const signalName = typeof rowName === "string" ? rowName : signal;
-    let valueUnits = reading && unitsOf(signalName);
+    let label: { units: string } | { note: string } | undefined = reading && labelOf(signalName, reading.value as number);
     // A row of `signals` that doesn't say which signal it is
-    if (reading && signalName === "signals" && !valueOf("units")) valueUnits = "unknown";
+    if (reading && signalName === "signals" && !valueOf("units")) label = { units: "unknown" };
 
     const out: Record<string, unknown> = {};
     for (const entry of entries) {
       const { key, value, name } = entry;
-      if (valueUnits && entry === reading) {
-        Object.assign(out, { [key]: value, units: valueUnits });
-      } else if (valueUnits && name === "units") {
+      if (label && isReading(entry)) {
+        Object.assign(out, { [key]: value }, label);
+      } else if (label && (name === "units" || key === "units")) {
         continue;
       } else if (typeof value === "number") {
-        const own = entry === reading ? undefined : unitsOf(name);
-        out[key] = own ? { value, units: own } : value;
+        const own = isReading(entry) ? undefined : labelOf(name, value);
+        out[key] = own ? { value, ...own } : value;
       } else {
-        out[key] = walk(value, fields.get(key)?.selections ?? (key === "data" ? roots : []), name);
+        out[key] = walk(value, fields.get(key)?.selections ?? [], name);
       }
     }
     return out;
   };
-  return walk(result, [], "");
+  const { data, ...rest } = (result ?? {}) as { data?: unknown };
+  return data === undefined ? walk(result, [], "") : { data: walk(data, roots, ""), ...rest };
 }
 
 /** `payload` with units next to its readings, or with a note when the units can't be read. */
 export async function withUnits(payload: object, query: string): Promise<unknown> {
   const units = await signalUnits();
   if (units) return addUnits(units, query, payload);
-  return { note: "The units of these values could not be read: look them up with telemetry_introspect.", ...payload };
+  return { note: NO_UNITS, ...payload };
 }
