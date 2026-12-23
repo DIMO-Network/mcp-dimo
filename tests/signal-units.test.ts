@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, spyOn, test } from "bun:test";
+import { afterEach, describe, expect, setSystemTime, spyOn, test } from "bun:test";
 import { addUnits, withUnits } from "../src/helpers/signal-units";
 
 const units = new Map([
@@ -26,31 +26,73 @@ describe("addUnits", () => {
     });
   });
 
-  test("gives an alias its own signal's unit, and is not misled by variables or reused aliases", () => {
-    const alias = "query($speed: Int) { a { speed: powertrainCombustionEngineSpeed { value } } }";
-    expect(addUnits(units, alias, { speed: { value: 2100 } })).toEqual({ speed: { value: 2100, units: "rpm" } });
-    expect(addUnits(units, "query($speed: Float) { a { speed } }", { speed: 88 })).toEqual({ speed: { value: 88, units: "km/h" } });
-    const reused = "{ a { x: speed } b { x: powertrainCombustionEngineSpeed } }";
-    expect(addUnits(units, reused, { a: { x: 5 } })).toEqual({ a: { x: 5 } });
+  test("reads a renamed field by the query, in its own block only", () => {
+    const query = `query($speed: Int) {
+      a: signals { value: speed(agg: AVG) speed: powertrainCombustionEngineSpeed(agg: AVG) }
+      signalsLatest { powertrainFuelSystemAbsoluteLevel { value } speed { value } }
+    }`;
+    const result = {
+      data: {
+        a: [{ value: 60, speed: 2100 }],
+        signalsLatest: { powertrainFuelSystemAbsoluteLevel: { value: 56 }, speed: { value: 88 } },
+      },
+    };
+    expect(addUnits(units, query, result)).toEqual({
+      data: {
+        a: [{ value: { value: 60, units: "km/h" }, speed: { value: 2100, units: "rpm" } }],
+        signalsLatest: {
+          powertrainFuelSystemAbsoluteLevel: { value: 56, units: "liters" },
+          speed: { value: 88, units: "km/h" },
+        },
+      },
+    });
+  });
+
+  test("reads the results of a batch query, fragments and renamed name and value fields", () => {
+    const query = "{ segments { signals { ...row } } } fragment row on SignalAggregationValue { n: name v: value }";
+    const data = { data: { segments: [{ signals: [{ n: "speed", v: 64 }] }] } };
+    expect(addUnits(units, query, { summary: { total: 1 }, results: [{ tokenId: 1, data }] })).toEqual({
+      summary: { total: 1 },
+      results: [{ tokenId: 1, data: { data: { segments: [{ signals: [{ n: "speed", v: 64, units: "km/h" }] }] } } }],
+    });
+  });
+
+  test("says so when a row does not name its signal, and keeps one spelling when the API sends units", () => {
+    expect(addUnits(units, "", { signals: [{ agg: "MAX", value: 64 }] })).toEqual({
+      signals: [{ agg: "MAX", value: 64, units: "unknown" }],
+    });
+    const row = { units: "l", name: "powertrainFuelSystemAbsoluteLevel", value: 56 };
+    expect(addUnits(units, "", { signals: [row] })).toEqual({ signals: [{ ...row, units: "liters" }] });
   });
 });
 
 describe("withUnits", () => {
   const spy = spyOn(globalThis, "fetch");
-  afterEach(() => spy.mockReset());
+  afterEach(() => {
+    spy.mockReset();
+    setSystemTime();
+  });
   const payload = { data: { signalsLatest: { speed: { value: 88 } } } };
 
-  test("returns the readings as they are when the schema can't be read", async () => {
+  test("says that the units are missing when they were never read", async () => {
     spy.mockRejectedValue(new Error("down"));
-    expect(await withUnits(payload, "{ x }")).toEqual(payload);
+    expect(await withUnits(payload, "{ x }")).toEqual({ note: expect.stringContaining("units"), ...payload });
   });
 
-  test("reads the units from the schema", async () => {
+  test("reads the units from the schema, and keeps them when a later read fails", async () => {
     const fields = [
       { name: "speed", description: "Vehicle speed.\nUnit: 'km/h'" },
       { name: "isIgnitionOn", description: "Ignition." },
     ];
+    const expected = { data: { signalsLatest: { speed: { value: 88, units: "km/h" } } } };
     spy.mockImplementation((async () => Response.json({ data: { __type: { fields } } })) as unknown as typeof fetch);
-    expect(await withUnits(payload, "{ x }")).toEqual({ data: { signalsLatest: { speed: { value: 88, units: "km/h" } } } });
+    expect(await withUnits(payload, "{ x }")).toEqual(expected);
+
+    spy.mockReset();
+    spy.mockRejectedValue(new Error("down"));
+    setSystemTime(Date.now() + 2 * 60 * 60 * 1000);
+    expect(await withUnits(payload, "{ x }")).toEqual(expected);
+    expect(await withUnits(payload, "{ x }")).toEqual(expected);
+    expect(spy).toHaveBeenCalledTimes(1);
   });
 });
