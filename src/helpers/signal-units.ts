@@ -29,6 +29,7 @@ async function fetchSignalUnits(): Promise<SignalUnits> {
     // Coordinates stay plain numbers, for tools that take them
     if (unit && !/(Latitude|Longitude)$/.test(name)) units.set(name, unit);
   }
+  if (!units.size) throw new Error("The telemetry schema names no units");
   return units;
 }
 
@@ -133,12 +134,15 @@ export function addUnits(units: SignalUnits, query: string, result: unknown): un
     // A row of `signals` that doesn't say which signal it is
     if (reading && signalName === "signals" && !valueOf("units")) label = { units: "unknown" };
 
+    // The query renamed another field to `units` or `note`: the label goes inside the reading then
+    const taken = entries.some(({ key, name }) => (key === "units" || key === "note") && name !== "units");
+
     const out: Record<string, unknown> = {};
     for (const entry of entries) {
       const { key, value, name } = entry;
       if (label && isReading(entry)) {
-        Object.assign(out, { [key]: value }, label);
-      } else if (label && (name === "units" || key === "units")) {
+        Object.assign(out, taken ? { [key]: { value, ...label } } : { [key]: value, ...label });
+      } else if (label && name === "units") {
         continue;
       } else if (typeof value === "number") {
         const own = isReading(entry) ? undefined : labelOf(name, value);

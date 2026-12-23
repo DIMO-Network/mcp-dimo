@@ -78,6 +78,17 @@ describe("addUnits", () => {
     expect(addUnits(units, "{ speed: ", { data })).toEqual({ note: expect.stringContaining("units"), data });
   });
 
+  test("keeps the values of fields renamed to units", () => {
+    const query = (fields: string) => `{ segments { signals { ${fields} } } }`;
+    const signals = (row: object) => ({ data: { segments: [{ signals: [row] }] } });
+    expect(addUnits(units, query("name units: value"), signals({ name: "speed", units: 64 }))).toEqual(
+      signals({ name: "speed", units: { value: 64, units: "km/h" } }),
+    );
+    expect(
+      addUnits(units, query("name units: agg value"), signals({ name: "speed", units: "MAX", value: 64 })),
+    ).toEqual(signals({ name: "speed", units: "MAX", value: { value: 64, units: "km/h" } }));
+  });
+
   test("does not call a fraction of oil life a percentage", () => {
     const oil = "powertrainCombustionEngineEngineOilRelativeLevel";
     const withOil = new Map([[oil, "percent"]]);
@@ -113,6 +124,13 @@ describe("withUnits", () => {
     expect(spy).toHaveBeenCalledTimes(1);
   });
 
+  test("does not trust a schema without any units", async () => {
+    const fields = [{ name: "speed", description: "Vehicle speed." }];
+    spy.mockImplementation((async () => Response.json({ data: { __type: { fields } } })) as unknown as typeof fetch);
+    setSystemTime(Date.now() + 2 * 60 * 1000);
+    expect(await withUnits(payload, "{ x }")).toEqual({ note: expect.stringContaining("units"), ...payload });
+  });
+
   test("reads the units from the schema, and keeps them when a later read fails", async () => {
     const fields = [
       { name: "speed", description: "Vehicle speed.\nUnit: 'km/h'" },
@@ -121,7 +139,7 @@ describe("withUnits", () => {
     const expected = { data: { signalsLatest: { speed: { value: 88, units: "km/h" } } } };
     spy.mockImplementation((async () => Response.json({ data: { __type: { fields } } })) as unknown as typeof fetch);
     // Past the wait after the failure above
-    setSystemTime(Date.now() + 2 * 60 * 1000);
+    setSystemTime(Date.now() + 4 * 60 * 1000);
     expect(await withUnits(payload, "{ x }")).toEqual(expected);
 
     spy.mockReset();
