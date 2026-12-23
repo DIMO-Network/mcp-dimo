@@ -122,7 +122,7 @@ export function registerFetchDocumentTools(server: McpServer, authState: AuthSta
 
   server.tool(
     "fetch_get_latest_cloud_event",
-    "Get the latest full CloudEvent document (header + JSON payload) stored for a vehicle, optionally filtered by type, source, producer, or time range. Use filter `{\"type\": \"dimo.attestation\"}` to get the latest verifiable credential (VC). Large binary payloads are returned as a presigned S3 URL via dataUrl instead of inlined data. **Prerequisites:** Vehicle must be shared with the developer license with privilege:GetRawData (privilege 7).",
+    "Get the latest full CloudEvent document (header + JSON payload) stored for a vehicle, optionally filtered by type, source, producer, or time range. Use filter `{\"type\": \"dimo.attestation\"}` to get the latest verifiable credential (VC). Large binary payloads are returned as a presigned S3 URL via dataUrl instead of inlined data. Units and scales in raw payloads depend on the device: for readings with known units use telemetry_query. **Prerequisites:** Vehicle must be shared with the developer license with privilege:GetRawData (privilege 7).",
     BaseFetchSchema.shape,
     async (args: z.infer<typeof BaseFetchSchema>) => {
       const query = `query($did: String!, $filter: CloudEventFilter, $includeDeleted: Boolean) { latestCloudEvent(did: $did, filter: $filter, includeDeleted: $includeDeleted) { header { type source subject id time producer } data dataUrl } }`;
@@ -135,7 +135,7 @@ export function registerFetchDocumentTools(server: McpServer, authState: AuthSta
 
   server.tool(
     "fetch_list_cloud_events",
-    "List full CloudEvent documents (headers + JSON payloads) stored for a vehicle, optionally filtered and limited (default 10). Use filter `{\"type\": \"dimo.attestation\"}` to list verifiable credentials (VCs). Large binary payloads are returned as presigned S3 URLs via dataUrl instead of inlined data. **Prerequisites:** Vehicle must be shared with the developer license with privilege:GetRawData (privilege 7).",
+    "List full CloudEvent documents (headers + JSON payloads) stored for a vehicle, optionally filtered and limited (default 10). Use filter `{\"type\": \"dimo.attestation\"}` to list verifiable credentials (VCs). Large binary payloads are returned as presigned S3 URLs via dataUrl instead of inlined data. Units and scales in raw payloads depend on the device: for readings with known units use telemetry_query. **Prerequisites:** Vehicle must be shared with the developer license with privilege:GetRawData (privilege 7).",
     ListFetchSchema.shape,
     async (args: z.infer<typeof ListFetchSchema>) => {
       const query = `query($did: String!, $limit: Int, $filter: CloudEventFilter, $includeDeleted: Boolean) { cloudEvents(did: $did, limit: $limit, filter: $filter, includeDeleted: $includeDeleted) { header { type source subject id time producer } data dataUrl } }`;

@@ -176,6 +176,8 @@ No parameters. Opens Login with DIMO at `entryState=ACCOUNT_MANAGER`, which sign
 - `query`: GraphQL query string
 - `variables`: Query variables object (must include `tokenId`)
 
+Results start with a `units` object for the readings they hold, taken from the live telemetry schema.
+
 **Example:**
 ```javascript
 {
